@@ -489,3 +489,23 @@
 .scrollbar-hide-default::-webkit-scrollbar-thumb:hover {
   background-color: #9095A1;
 }
+
+.user-dropdown-name {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .user-dropdown-name {
+    display: flex;
+  }
+}
+
+.user-dropdown-mobile-nav {
+  display: block;
+}
+
+@media (min-width: 40rem) {
+  .user-dropdown-mobile-nav {
+    display: none;
+  }
+}
