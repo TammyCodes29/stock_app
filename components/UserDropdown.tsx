@@ -67,8 +67,8 @@ const UserDropdown = () => {
                         <LogOut className="mr-2 h-4 w-4"/>
                         Logout
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator className="hidden sm:block bg-gray-600"/>
-                    <nav className="user-dropdown-mobile-nav">
+                    <DropdownMenuSeparator className="bg-gray-600 sm:hidden"/>
+                    <nav className="sm:hidden">
                         <NavItems/>
                     </nav>
                 </DropdownMenuGroup>
