@@ -11,63 +11,66 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {useRouter} from "next/navigation";
 import {Button} from "@/components/ui/button";
-import {LogOut} from "lucide-react";
 import NavItems from "@/components/NavItems";
+import {signOut} from "@/lib/actions/auth.actions";
 
-const UserDropdown = () => {
+const UserDropdown = ({ user }: { user: User }) => {
     const router= useRouter();
 
     const handleSignOut = async () => {
+        await signOut();
         router.push("/sign-in");
     }
-
-    const user = { name: "John", email: "john@example.com" };
 
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
                 render={
-                    <Button variant= "ghost" className="flex items-center gap-3 text-gray-4 hover:text-yellow-500">
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Open account menu"
+                        className="rounded-full p-0 hover:bg-gray-700/50"
+                    >
                         <Avatar className="h-8 w-8">
                             <AvatarImage src="https://github.com/shadcn.png"/>
                             <AvatarFallback className="bg-yellow-500 text-yellow-900 text-sm font-bold">
                                 {user.name[0]}
                             </AvatarFallback>
                         </Avatar>
-                            <div className="flex flex-col">
-                            <span className="text-base font-medium text-gray-400">
-                                {user.name}
-                            </span>
-                            </div>
                     </Button>
                 }
             />
-            <DropdownMenuContent className="min-w-56 text-gray-400">
+            <DropdownMenuContent
+                align="end"
+                className="min-w-60 border border-gray-700 bg-[#111a31] p-0 text-gray-200 shadow-xl"
+            >
                 <DropdownMenuGroup>
-                    <DropdownMenuLabel>
-                        <div className="flex relative items-center gap-3 py-2">
+                    <DropdownMenuLabel className="px-3 py-3">
+                        <div className="flex items-center gap-3">
                             <Avatar className="h-10 w-10">
                                 <AvatarImage src="https://github.com/shadcn.png"/>
                                 <AvatarFallback className="bg-yellow-500 text-yellow-900 text-sm font-bold">
                                     {user.name[0]}
                                 </AvatarFallback>
                             </Avatar>
-                            <div className=" flex flex-col">
-                            <span className="text-base font-medium text-gray-400">
-                                {user.name}
-                            </span>
-                            <span className="text-sm text-gray-500">
-                                {user.email}
-                            </span>
+                            <div className="flex min-w-0 flex-col">
+                                <span className="truncate text-sm font-medium text-gray-100">
+                                    {user.name}
+                                </span>
+                                <span className="truncate text-xs text-gray-400">
+                                    {user.email}
+                                </span>
                             </div>
                         </div>
                     </DropdownMenuLabel>
-                    <DropdownMenuSeparator className="bg-gray-600"/>
-                    <DropdownMenuItem onClick={handleSignOut} className="text-gray-100 text-md font-medium focus:bg-transparent focus: text-yellow-500 transition-colors cursor-pointer">
-                        <LogOut className="mr-2 h-4 w-4"/>
+                    <DropdownMenuSeparator className="bg-gray-700"/>
+                    <DropdownMenuItem
+                        onClick={handleSignOut}
+                        className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-200 transition-colors focus:bg-gray-800 focus:text-yellow-500"
+                    >
                         Logout
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator className="bg-gray-600 sm:hidden"/>
                     <nav className="sm:hidden">
                         <NavItems/>
                     </nav>
