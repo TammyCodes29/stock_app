@@ -20,6 +20,8 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 The welcome-email function uses OpenRouter for its AI-generated introduction. Set `OPENROUTER_API_KEY` in your local `.env` or `.env.local` file; optionally set `OPENROUTER_MODEL` to a model available on OpenRouter. The default is `openrouter/free`, which may be rate-limited or have changing model availability. For a fixed model, `openai/gpt-4o-mini` is currently available through OpenRouter and may require account credits. Keep the key server-side and never commit it.
 
+The project pins `inngest-cli` as a development dependency and allows only its install script in `package.json`. This approval is needed because npm 12 blocks dependency install scripts by default, while the Inngest CLI's install script downloads the platform-specific executable.
+
 Run the app and Inngest Dev Server in separate terminals from the project root:
 
 ```powershell
@@ -31,6 +33,8 @@ npm run inngest:dev
 ```
 
 Open [http://localhost:8288](http://localhost:8288). The Dev Server should discover the `signalist` app and its `sign-up-email` function. If discovery does not find the app, provide its actual Next.js port explicitly, for example: `npm run inngest:dev -- -u http://localhost:3001/api/inngest`.
+
+Use `npm run inngest:dev` rather than a bare `npx inngest-cli@latest dev`; the project command uses the pinned local CLI and avoids stale shared `npx` caches. For a one-off `npx` run with npm 12, explicitly allow the CLI's install script with `--allow-scripts=inngest-cli --ignore-scripts=false`. If a previous `npx` install skipped that script, its cached copy may still be incomplete; use a fresh npm cache or the project command.
 
 The local Dev Server is separate from the hosted Inngest dashboard. To list a deployed app in Inngest Cloud, deploy the app with its `/api/inngest` endpoint publicly reachable, then sync that endpoint in the dashboard under **Apps** (or use your hosting provider's Inngest integration).
 
