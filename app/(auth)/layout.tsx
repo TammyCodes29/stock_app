@@ -1,14 +1,19 @@
 import Link from "next/link"
 import Image from "next/image"
+import { Suspense } from 'react';
 import {auth} from "@/lib/better-auth/auth";
 import {headers} from "next/headers";
 import {redirect} from "next/navigation";
 
-const Layout = async ({ children }: { children : React.ReactNode}) => {
+const AuthRedirect = async ({ children }: { children: React.ReactNode }) => {
     const session = await auth.api.getSession({ headers: await headers() })
 
     if (session?.user) redirect('/')
 
+    return children;
+};
+
+const Layout = ({ children }: { children: React.ReactNode }) => {
     return (
         <main className="auth-layout">
             <section className="auth-left-section scrollbar-hide-default">
@@ -24,7 +29,9 @@ const Layout = async ({ children }: { children : React.ReactNode}) => {
                 </Link>
 
                 <div className="pb-6 lg:pd-8 flex-1">
-                    {children}
+                    <Suspense fallback={<div aria-busy="true" />}>
+                        <AuthRedirect>{children}</AuthRedirect>
+                    </Suspense>
                 </div>
             </section>
 

@@ -1,20 +1,19 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Signalist
+
+Signalist is a stock-market dashboard built with Next.js, Better Auth, MongoDB, Finnhub, TradingView, Inngest, OpenRouter, and Nodemailer.
 
 ## Getting Started
 
-First, run the development server:
+Install dependencies, then copy the environment template and fill in the values locally:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```powershell
+npm install
+Copy-Item .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Required integrations: a MongoDB connection string, Better Auth secret and base URL, a Finnhub API key, an OpenRouter API key, and Gmail SMTP credentials (Google App Password). Keep real credentials in `.env.local` or your hosting provider’s secret settings; never commit them. For the requested sender address to be accepted, configure it as a verified Gmail sending alias or use its actual mail provider.
+
+Start the app with `npm run dev`, then open [http://localhost:3000](http://localhost:3000). Signed-in users can view market widgets, search stocks, inspect company data and news, manage a personal watchlist and notes, create price alerts, and receive scheduled market-news email summaries.
 
 ## Inngest local development
 
@@ -32,15 +31,13 @@ npm run dev
 npm run inngest:dev
 ```
 
-Open [http://localhost:8288](http://localhost:8288). The Dev Server should discover the `signalist` app and its `sign-up-email` function. If discovery does not find the app, provide its actual Next.js port explicitly, for example: `npm run inngest:dev -- -u http://localhost:3001/api/inngest`.
+Open [http://localhost:8288](http://localhost:8288). The Dev Server should discover the `signalist` app and its `sign-up-email`, `daily-news-summary`, and `check-price-alerts` functions. If discovery does not find the app, provide the actual Next.js port explicitly, for example: `npm run inngest:dev -- -u http://localhost:3001/api/inngest`.
+
+The daily market-news email is scheduled for 12:00 UTC. Active price alerts are checked every 15 minutes; each alert sends once after its upper or lower threshold is reached, then becomes inactive. Leave both the Next.js app and Inngest Dev Server running while testing locally. The configured SMTP account must be able to send messages, and the Finnhub key must have access to quote and news endpoints.
 
 Use `npm run inngest:dev` rather than a bare `npx inngest-cli@latest dev`; the project command uses the pinned local CLI and avoids stale shared `npx` caches. For a one-off `npx` run with npm 12, explicitly allow the CLI's install script with `--allow-scripts=inngest-cli --ignore-scripts=false`. If a previous `npx` install skipped that script, its cached copy may still be incomplete; use a fresh npm cache or the project command.
 
 The local Dev Server is separate from the hosted Inngest dashboard. To list a deployed app in Inngest Cloud, deploy the app with its `/api/inngest` endpoint publicly reachable, then sync that endpoint in the dashboard under **Apps** (or use your hosting provider's Inngest integration).
-
-You can start editing the page by modifying `app/(root)`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More
 

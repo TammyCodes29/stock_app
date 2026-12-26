@@ -1,10 +1,13 @@
 import {inngest} from "@/lib/inngest/client";
 import {NEWS_SUMMARY_EMAIL_PROMPT ,PERSONALIZED_WELCOME_EMAIL_PROMPT} from "@/lib/inngest/prompts";
-import {sendNewsSummaryEmail, sendWelcomeEmail} from "@/lib/nodemailer";
+import {sendNewsSummaryEmail, sendStockPriceAlertEmail, sendWelcomeEmail} from "@/lib/nodemailer";
 import {getAllUsersForNewsEmail} from "@/lib/actions/user.actions";
 import {getWatchlistSymbolsByEmail} from "@/lib/actions/watchlist.actions";
-import {getNews} from "@/lib/actions/finnhub.actions";
-import { getFormattedTodayDate } from "@/lib/utils";
+import {getNews, getStockQuote} from "@/lib/actions/finnhub.actions";
+import { getFormattedTodayDate, formatPrice } from "@/lib/utils";
+import { connectToDatabase } from '@/database/mongoose';
+import { StockAlertModel } from '@/database/models/alert.model';
+import { isPriceAlertTriggered } from '@/lib/inngest/price-alerts';
 
 export const sendSignUpEmail = inngest.createFunction({
         id: "sign-up-email",
@@ -107,7 +110,7 @@ export const sendDailyNewsSummary = inngest.createFunction({
                 const newsContent = response.choices?.[0]?.message.content?.trim() || 'No market news.';
 
                 userNewsSummaries.push({ user, newsContent });
-            } catch (e) {
+            } catch {
                 console.error('Failed to summarize news for : ', user.email);
                 userNewsSummaries.push({ user, newsContent: null });
             }
@@ -127,3 +130,61 @@ export const sendDailyNewsSummary = inngest.createFunction({
             success: true, message: 'Daily news summary emails sent successfully'};
     }
 )
+
+export const checkPriceAlerts = inngest.createFunction(
+    {
+        id: 'check-price-alerts',
+        triggers: [{ cron: '*/15 * * * *' }],
+    },
+    async ({ step }) => {
+        const alerts = await step.run('load-active-price-alerts', async () => {
+            await connectToDatabase();
+            const activeAlerts = await StockAlertModel.find({ active: true }).lean();
+            return activeAlerts.map((alert) => ({
+                id: String(alert._id),
+                email: alert.email,
+                symbol: alert.symbol,
+                company: alert.company,
+                alertType: alert.alertType,
+                threshold: alert.threshold,
+            }));
+        });
+
+        if (alerts.length === 0) return { success: true, checked: 0, triggered: 0 };
+
+        const quotes = new Map<string, number>();
+        for (const [index, symbol] of [...new Set(alerts.map((alert) => alert.symbol))].entries()) {
+            const stepId = symbol.replace(/[^A-Z0-9]/g, '-');
+            const quote = await step.run(`quote-${index}-${stepId}`, () => getStockQuote(symbol));
+            if (typeof quote.c === 'number' && Number.isFinite(quote.c)) quotes.set(symbol, quote.c);
+        }
+
+        let triggered = 0;
+        for (const alert of alerts) {
+            const currentPrice = quotes.get(alert.symbol);
+            if (currentPrice === undefined) continue;
+
+            if (!isPriceAlertTriggered(alert.alertType, currentPrice, alert.threshold)) continue;
+
+            await step.run(`email-alert-${alert.id}`, () => sendStockPriceAlertEmail({
+                email: alert.email,
+                symbol: alert.symbol,
+                company: alert.company,
+                alertType: alert.alertType,
+                currentPrice: formatPrice(currentPrice),
+                targetPrice: formatPrice(alert.threshold),
+            }));
+
+            await step.run(`deactivate-alert-${alert.id}`, async () => {
+                await connectToDatabase();
+                await StockAlertModel.updateOne(
+                    { _id: alert.id, active: true },
+                    { $set: { active: false, triggeredAt: new Date(), triggeredPrice: currentPrice } }
+                );
+            });
+            triggered++;
+        }
+
+        return { success: true, checked: alerts.length, triggered };
+    }
+);

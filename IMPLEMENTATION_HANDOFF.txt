@@ -1,0 +1,63 @@
+SIGNALIST IMPLEMENTATION HANDOFF
+Updated: 2026-12-26
+
+PURPOSE AND SCOPE
+
+This project is an adaptation of the JavaScript Mastery Signalist tutorial, not a byte-for-byte copy. The recent project work connected the existing authentication, MongoDB, Finnhub, TradingView, Inngest, OpenRouter, and email pieces into user-facing dashboard flows. The choices below are tailored to this repository and its configured services; they are not a claim that the tutorial is universally inferior.
+
+STEP-BY-STEP: WHAT IS IN THE PROJECT AND WHY
+
+1. Kept the authenticated app boundary.
+   The root app layout checks the Better Auth session on the server, sends unauthenticated visitors to sign-in, and passes the current user's basic profile to the header. This keeps private dashboard data behind the existing auth boundary instead of trusting a client-side check.
+
+2. Connected the dashboard to useful account and market data.
+   The dashboard overview shows a small slice of the signed-in user's watchlist and recent Finnhub headlines, alongside the existing TradingView market overview, heatmap, news, and quote widgets. The page loads its independent watchlist and news data together and has empty/unavailable states so a missing feed does not have to erase the rest of the dashboard.
+
+3. Added a stock search flow.
+   The Search page loads initial stock results on the server. Its client search waits briefly after typing before asking Finnhub for results, ignores stale responses, links to stock details, and reuses the same watchlist control. This avoids one request for every keystroke and keeps search, details, and watchlist actions connected.
+
+4. Added company detail pages.
+   A stock-symbol route gathers profile, quote, financial metric, and company-news data, then presents the available information with TradingView chart/analysis widgets. The provider requests are handled independently so one failed Finnhub endpoint can leave other returned data usable; a visible notice identifies partial provider failures.
+
+5. Implemented per-user watchlist CRUD.
+   MongoDB watchlist reads and writes are filtered by the current Better Auth user ID. Symbols and company names are normalized/validated, adding uses an upsert to avoid duplicate entries, notes can be edited with a length limit, and users can remove entries. Search, the dashboard summary, stock details, and the Watchlist page reuse the same operations and watchlist button.
+
+6. Added price-alert creation and management.
+   A MongoDB alert model stores the owner, symbol, direction, threshold, and trigger state. Server actions require a signed-in user, validate submitted fields, and scope listing/deletion to that user. The stock detail page offers upper/lower target alerts and an alert list.
+
+7. Connected scheduled alert checking to Inngest and email.
+   The registered check-price-alerts function runs every 15 minutes, fetches one quote per distinct symbol in the run, compares it with each active threshold, emails triggered alerts through Nodemailer, then marks those alerts inactive with their trigger time and price. The comparison helper has unit tests for both threshold boundaries and invalid values. This is periodic polling, not a real-time price stream.
+
+8. Retained and documented the existing background email workflows.
+   The signup welcome email and daily news-summary workflow use OpenRouter through Inngest's OpenAI-compatible adapter, matching the API provider configured for this project rather than requiring the tutorial's Gemini key. The daily summary is scheduled for 12:00 UTC. The README documents local Next.js and Inngest startup, required environment settings, and the distinction between the local Dev Server and Inngest Cloud.
+
+9. Added setup and verification support.
+   The README and .env.example explain the app's local configuration without embedding real secrets. The existing pinned Inngest CLI avoids depending on a moving npx download. The previous implementation pass recorded successful typecheck, lint, production build, and the three price-alert unit tests; those checks do not replace testing live Finnhub, OpenRouter, or SMTP credentials.
+
+HOW THIS DIFFERS FROM THE TUTORIAL, AND WHY THESE CHOICES FIT THIS APP
+
+The upstream tutorial repository advertises broad functionality, including company insights, volume-spike alerts, earnings notifications, admin screens, and analytics. This implementation does not include all of those advertised features. It currently provides basic stock detail metrics/news, user watchlists and notes, threshold-based price alerts, and scheduled email workflows; it does not yet provide volume alerts, an earnings calendar, sentiment analysis, or an admin dashboard.
+
+The tutorial setup uses Gemini in its sample environment instructions. This app was changed to OpenRouter because that is the API key/provider selected for this project. The project also uses its installed Next.js/Inngest versions and pinned local Inngest CLI rather than blindly copying older tutorial signatures or relying on a floating npx install. User-owned records are scoped by the authenticated account, server actions validate their inputs, and the threshold comparison has focused tests. Those are practical improvements for this project's current setup, not proof that every implementation detail is better than the tutorial's complete codebase.
+
+KNOWN LIMITS AND NEXT ENGINEERING IMPROVEMENTS
+
+Priority 1 - Keep API credentials server-only. Finnhub actions currently fall back to NEXT_PUBLIC_FINNHUB_API_KEY. Prefer only FINNHUB_API_KEY on the server, remove the public-prefixed fallback from the example/config, and rotate the key if it has ever been included in a client bundle or shared. Avoid logging request URLs containing provider tokens.
+
+Priority 2 - Make alert delivery idempotent. The checker sends the email before deactivating the alert. If delivery succeeds but the following database update fails, an Inngest retry can send a duplicate. Add an atomic claim/delivery state and an idempotency key (or outbox pattern), and cover retries and overlapping scheduled runs with tests.
+
+Priority 3 - Expand tests around ownership and failure cases. Add tests for server-action validation, cross-user access denial, MongoDB/provider failures, and alert delivery retries. Keep external API and mail checks separate from deterministic unit tests.
+
+Priority 4 - Validate external data at runtime and expose useful errors. TypeScript types do not validate Finnhub's JSON at runtime. Parse provider responses with a schema, distinguish rate limits from missing data, and log sanitized request/trace information without secrets.
+
+Priority 5 - Respect provider quotas as usage grows. The 15-minute checker currently requests quotes in a sequential loop over unique symbols. Add concurrency limits, retry/backoff for rate limits, and batching/caching where Finnhub supports it; make the interval configurable for the account tier and product needs.
+
+Priority 6 - Add small shared presentation primitives where repetition is real. WatchlistButton already is reused across search, details, and the watchlist. Repeated bordered panels and empty/unavailable states could become shared SectionCard, SectionHeading, EmptyState, and ErrorState components, while retaining page-specific layout. Avoid creating abstractions for one-off markup.
+
+Useful product additions after the reliability work: volume-based alerts; an earnings/dividend calendar; portfolio holdings with cost basis and performance; configurable email preferences/time zone; and a small admin/news-management area. Clearly label market data delays and keep the app informational rather than presenting it as financial advice.
+
+PREVIEW AND CURRENT RUNTIME NOTE
+
+The production build preview is served at http://localhost:3112 while this agent session is active. The dashboard is protected: a browser without a Signalist session will land on /sign-in, and you must sign in with your own account to see personalized data. The Next.js dev server on port 3111 hit a Turbopack CSS-worker crash; Webpack avoided that crash but its page compilation stalled, so the preview link uses the already-built production app. The sign-in route returned HTTP 200. The production-mode /api/inngest route returned HTTP 500 because no Inngest signing key is configured; that does not prevent viewing the dashboard, but use the local Inngest Dev Server/development configuration for local workflow testing.
+
+If the preview server is no longer available after the session, start it from the project root with: npm run start -- -p 3112

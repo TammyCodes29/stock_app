@@ -7,6 +7,32 @@ import { cache } from 'react';
 const FINNHUB_BASE_URL = 'https://finnhub.io/api/v1';
 const NEXT_PUBLIC_FINNHUB_API_KEY = process.env.NEXT_PUBLIC_FINNHUB_API_KEY ?? '';
 
+type FinnhubStockProfile = {
+    country?: string;
+    currency?: string;
+    exchange?: string;
+    ipo?: string;
+    logo?: string;
+    marketCapitalization?: number;
+    name?: string;
+    ticker?: string;
+    weburl?: string;
+};
+
+type FinnhubQuote = {
+    c?: number;
+    d?: number;
+    dp?: number;
+    h?: number;
+    l?: number;
+    o?: number;
+    pc?: number;
+};
+
+type FinnhubFinancials = {
+    metric?: Record<string, number>;
+};
+
 type FinnhubCompanyProfile = {
     name?: string;
     ticker?: string;
@@ -31,6 +57,49 @@ async function fetchJSON<T>(url: string, revalidateSeconds?: number): Promise<T>
 }
 
 export { fetchJSON };
+
+export async function getStockQuote(symbol: string): Promise<FinnhubQuote> {
+    const normalizedSymbol = symbol.trim().toUpperCase();
+    if (!/^[A-Z0-9.^-]{1,20}$/.test(normalizedSymbol)) {
+        throw new Error('Invalid stock symbol');
+    }
+
+    const token = process.env.FINNHUB_API_KEY ?? NEXT_PUBLIC_FINNHUB_API_KEY;
+    if (!token) throw new Error('FINNHUB API key is not configured');
+
+    const url = `${FINNHUB_BASE_URL}/quote?symbol=${encodeURIComponent(normalizedSymbol)}&token=${token}`;
+    return fetchJSON<FinnhubQuote>(url, 60);
+}
+
+export async function getStockDetails(symbol: string) {
+    const normalizedSymbol = symbol.trim().toUpperCase();
+    if (!/^[A-Z0-9.^-]{1,20}$/.test(normalizedSymbol)) {
+        throw new Error('Invalid stock symbol');
+    }
+
+    const token = process.env.FINNHUB_API_KEY ?? NEXT_PUBLIC_FINNHUB_API_KEY;
+    if (!token) throw new Error('FINNHUB API key is not configured');
+
+    const makeUrl = (endpoint: string) =>
+        `${FINNHUB_BASE_URL}/${endpoint}?symbol=${encodeURIComponent(normalizedSymbol)}&token=${token}`;
+
+    const [profileResult, quoteResult, financialsResult, newsResult] = await Promise.allSettled([
+        fetchJSON<FinnhubStockProfile>(makeUrl('stock/profile2'), 3600),
+        getStockQuote(normalizedSymbol),
+        fetchJSON<FinnhubFinancials>(makeUrl('stock/metric') + '&metric=all', 3600),
+        getNews([normalizedSymbol]),
+    ]);
+
+    return {
+        profile: profileResult.status === 'fulfilled' ? profileResult.value : null,
+        quote: quoteResult.status === 'fulfilled' ? quoteResult.value : null,
+        metrics: financialsResult.status === 'fulfilled' ? financialsResult.value.metric ?? {} : {},
+        news: newsResult.status === 'fulfilled' ? newsResult.value : [],
+        hasProviderErrors: [profileResult, quoteResult, financialsResult, newsResult].some(
+            (result) => result.status === 'rejected'
+        ),
+    };
+}
 
 export async function getNews(symbols?: string[]): Promise<MarketNewsArticle[]> {
     try {

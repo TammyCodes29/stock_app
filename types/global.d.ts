@@ -55,12 +55,6 @@ declare global {
         href: string;
     };
 
-    type SearchCommandProps = {
-        renderAs?: 'button' | 'text';
-        label?: string;
-        initialStocks: StockWithWatchlistStatus[];
-    };
-
     type WelcomeEmailData = {
         email: string;
         name: string;
@@ -210,9 +204,13 @@ declare global {
         symbol: string;
         company: string;
         alertName: string;
-        currentPrice: number;
         alertType: 'upper' | 'lower';
         threshold: number;
+        active: boolean;
+        createdAt: string;
+        triggeredAt: string | null;
+        triggeredPrice: number | null;
+        currentPrice?: number;
         changePercent?: number;
     };
 }

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "inngest:dev": "inngest-cli dev",
+    "test:price-alerts": "node --test lib/inngest/price-alerts.test.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

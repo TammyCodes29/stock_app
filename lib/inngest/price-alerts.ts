@@ -1,0 +1,12 @@
+export type PriceAlertDirection = 'upper' | 'lower';
+
+export const isPriceAlertTriggered = (
+    direction: PriceAlertDirection,
+    currentPrice: number,
+    threshold: number
+) => {
+    if (!Number.isFinite(currentPrice) || currentPrice <= 0) return false;
+    if (!Number.isFinite(threshold) || threshold <= 0) return false;
+
+    return direction === 'upper' ? currentPrice >= threshold : currentPrice <= threshold;
+};
