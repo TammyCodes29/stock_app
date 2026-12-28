@@ -4,8 +4,10 @@ import { Suspense } from 'react';
 import {getAuth} from "@/lib/better-auth/auth";
 import {headers} from "next/headers";
 import {redirect} from "next/navigation";
+import { connection } from "next/server";
 
 const AuthRedirect = async ({ children }: { children: React.ReactNode }) => {
+    await connection();
     const auth = await getAuth();
     const session = await auth.api.getSession({ headers: await headers() })
 
