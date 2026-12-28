@@ -1,13 +1,14 @@
 'use server';
 
 import { headers } from 'next/headers';
-import { auth } from '@/lib/better-auth/auth';
+import { getAuth } from '@/lib/better-auth/auth';
 import { parseAvatarImageUrl } from '@/lib/actions/profile-validation';
 
 export const updateAvatarImage = async (imageUrl: string | null): Promise<
     { success: true; image: string | null } | { success: false; error: string }
 > => {
     const requestHeaders = await headers();
+    const auth = await getAuth();
     const session = await auth.api.getSession({ headers: requestHeaders });
     if (!session?.user) return { success: false, error: 'Please sign in again to change your profile photo.' };
 

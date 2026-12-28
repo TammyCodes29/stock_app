@@ -5,10 +5,11 @@ import { connectToDatabase } from '@/database/mongoose';
 import { StockAlertModel } from '@/database/models/alert.model';
 import { StockVolumeAlertModel } from '@/database/models/volume-alert.model';
 import { Watchlist } from '@/database/models/watchlist.model';
-import { auth } from '@/lib/better-auth/auth';
+import { getAuth } from '@/lib/better-auth/auth';
 import { isAdminEmail } from '@/lib/admin';
 
 export async function getAdminDashboardData() {
+    const auth = await getAuth();
     const session = await auth.api.getSession({ headers: await headers() });
     if (!isAdminEmail(session?.user?.email)) return { authorized: false as const };
 
