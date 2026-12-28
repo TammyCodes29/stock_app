@@ -1,13 +1,19 @@
 import {inngest} from "@/lib/inngest/client";
 import {NEWS_SUMMARY_EMAIL_PROMPT ,PERSONALIZED_WELCOME_EMAIL_PROMPT} from "@/lib/inngest/prompts";
-import {sendNewsSummaryEmail, sendStockPriceAlertEmail, sendWelcomeEmail} from "@/lib/nodemailer";
+import {sendNewsSummaryEmail, sendStockPriceAlertEmail, sendStockVolumeAlertEmail, sendWelcomeEmail} from "@/lib/nodemailer";
 import {getAllUsersForNewsEmail} from "@/lib/actions/user.actions";
 import {getWatchlistSymbolsByEmail} from "@/lib/actions/watchlist.actions";
-import {getNews, getStockQuote} from "@/lib/actions/finnhub.actions";
-import { getFormattedTodayDate, formatPrice } from "@/lib/utils";
+import {getNews, getStockDailyVolumes, getStockQuote} from "@/lib/actions/finnhub.actions";
+import { getFormattedTodayDate, formatPrice, mapWithConcurrency, mapWithConcurrencySettled } from "@/lib/utils";
 import { connectToDatabase } from '@/database/mongoose';
 import { StockAlertModel } from '@/database/models/alert.model';
-import { isPriceAlertTriggered } from '@/lib/inngest/price-alerts';
+import { StockVolumeAlertModel } from '@/database/models/volume-alert.model';
+import { isPriceAlertDeliveryClaimable, isPriceAlertTriggered } from '@/lib/inngest/price-alerts';
+import { calculateVolumeSpike, isVolumeAlertTriggered } from '@/lib/inngest/volume-alerts';
+
+const PRICE_ALERT_CHECK_CRON = process.env.PRICE_ALERT_CHECK_CRON?.trim() || '*/15 * * * *';
+const PRICE_ALERT_QUOTE_CONCURRENCY = 3;
+const PRICE_ALERT_EMAIL_CONCURRENCY = 2;
 
 export const sendSignUpEmail = inngest.createFunction({
         id: "sign-up-email",
@@ -117,29 +123,37 @@ export const sendDailyNewsSummary = inngest.createFunction({
         }
 
         // Step #4: (placeholder) Send the emails
-        await step.run('send-news-emails', async () => {
-            await Promise.all(
-                userNewsSummaries.map(async ({ user, newsContent}) => {
-                    if(!newsContent) return false;
-
-                    return await sendNewsSummaryEmail({ email: user.email, date: getFormattedTodayDate(), newsContent })
-                })
-            )
-        })
+        const emailSummary = await step.run('send-news-emails', async () => {
+            const outcomes = await mapWithConcurrencySettled(userNewsSummaries, PRICE_ALERT_EMAIL_CONCURRENCY, async ({ user, newsContent }) => {
+                if (!newsContent) return false;
+                await sendNewsSummaryEmail({ email: user.email, date: getFormattedTodayDate(), newsContent });
+                return true;
+            });
+            return {
+                sent: outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value).length,
+                failed: outcomes.filter((outcome) => outcome.status === 'rejected').length,
+            };
+        });
         return {
-            success: true, message: 'Daily news summary emails sent successfully'};
+            success: true,
+            message: 'Daily news summary delivery finished',
+            ...emailSummary,
+        };
     }
 )
 
 export const checkPriceAlerts = inngest.createFunction(
     {
         id: 'check-price-alerts',
-        triggers: [{ cron: '*/15 * * * *' }],
+        triggers: [{ cron: PRICE_ALERT_CHECK_CRON }],
     },
     async ({ step }) => {
         const alerts = await step.run('load-active-price-alerts', async () => {
             await connectToDatabase();
-            const activeAlerts = await StockAlertModel.find({ active: true }).lean();
+            const activeAlerts = await StockAlertModel.find({
+                active: true,
+                $or: [{ deliveryStatus: 'pending' }, { deliveryStatus: { $exists: false } }],
+            }).lean();
             return activeAlerts.map((alert) => ({
                 id: String(alert._id),
                 email: alert.email,
@@ -147,44 +161,231 @@ export const checkPriceAlerts = inngest.createFunction(
                 company: alert.company,
                 alertType: alert.alertType,
                 threshold: alert.threshold,
+                deliveryStatus: alert.deliveryStatus,
             }));
         });
 
-        if (alerts.length === 0) return { success: true, checked: 0, triggered: 0 };
+        const eligibleAlerts = alerts.filter((alert) => isPriceAlertDeliveryClaimable(alert.deliveryStatus));
+        if (eligibleAlerts.length === 0) return { success: true, checked: alerts.length, triggered: 0, emailed: 0 };
 
-        const quotes = new Map<string, number>();
-        for (const [index, symbol] of [...new Set(alerts.map((alert) => alert.symbol))].entries()) {
+        const symbols = [...new Set(eligibleAlerts.map((alert) => alert.symbol))];
+        const quoteResults = await mapWithConcurrencySettled(symbols, PRICE_ALERT_QUOTE_CONCURRENCY, async (symbol, index) => {
             const stepId = symbol.replace(/[^A-Z0-9]/g, '-');
-            const quote = await step.run(`quote-${index}-${stepId}`, () => getStockQuote(symbol));
-            if (typeof quote.c === 'number' && Number.isFinite(quote.c)) quotes.set(symbol, quote.c);
-        }
+            const quote = await step.run(`quote-${index}-${stepId}`, () => getStockQuote(symbol, { fresh: true }));
+            if (typeof quote.c !== 'number' || !Number.isFinite(quote.c) || quote.c <= 0) {
+                throw new Error('Finnhub returned no usable quote');
+            }
+            return quote.c;
+        });
+        const quotes = new Map(quoteResults.flatMap((result, index) => {
+            if (result.status === 'fulfilled') return [[symbols[index], result.value] as [string, number]];
+            console.error('Price alert quote failed; other symbols will continue.', {
+                symbol: symbols[index],
+                kind: result.reason instanceof Error ? result.reason.name : 'UnknownError',
+            });
+            return [];
+        }));
 
-        let triggered = 0;
-        for (const alert of alerts) {
-            const currentPrice = quotes.get(alert.symbol);
-            if (currentPrice === undefined) continue;
+        const deliveryResults = await mapWithConcurrency(eligibleAlerts, PRICE_ALERT_EMAIL_CONCURRENCY, async (alert) => {
+            try {
+                const currentPrice = quotes.get(alert.symbol);
+                if (currentPrice === undefined) return { claimed: false, emailed: false };
 
-            if (!isPriceAlertTriggered(alert.alertType, currentPrice, alert.threshold)) continue;
+                if (!isPriceAlertTriggered(alert.alertType, currentPrice, alert.threshold)) {
+                    return { claimed: false, emailed: false };
+                }
 
-            await step.run(`email-alert-${alert.id}`, () => sendStockPriceAlertEmail({
+                const claimed = await step.run(`claim-alert-${alert.id}`, async () => {
+                    await connectToDatabase();
+                    const result = await StockAlertModel.updateOne(
+                        {
+                            _id: alert.id,
+                            active: true,
+                            $or: [{ deliveryStatus: 'pending' }, { deliveryStatus: { $exists: false } }],
+                        },
+                        { $set: { active: false, deliveryStatus: 'claimed', triggeredAt: new Date(), triggeredPrice: currentPrice } }
+                    );
+                    return result.modifiedCount === 1;
+                });
+                if (!claimed) return { claimed: false, emailed: false };
+
+                const delivery = await step.run(`email-alert-${alert.id}`, async () => {
+                    await connectToDatabase();
+                    const sending = await StockAlertModel.updateOne(
+                        { _id: alert.id, deliveryStatus: 'claimed' },
+                        { $set: { deliveryStatus: 'sending' } }
+                    );
+                    if (sending.modifiedCount !== 1) return { sent: false, status: 'not-claimed' };
+
+                    try {
+                        await sendStockPriceAlertEmail({
+                            email: alert.email,
+                            symbol: alert.symbol,
+                            company: alert.company,
+                            alertType: alert.alertType,
+                            currentPrice: formatPrice(currentPrice),
+                            targetPrice: formatPrice(alert.threshold),
+                        });
+                    } catch (error) {
+                        console.error('Price-alert email failed; automatic resend is suppressed to avoid duplicates.', {
+                            kind: error instanceof Error ? error.name : 'UnknownError',
+                        });
+                        await StockAlertModel.updateOne(
+                            { _id: alert.id, deliveryStatus: 'sending' },
+                            { $set: { deliveryStatus: 'failed' } }
+                        ).catch(() => undefined);
+                        return { sent: false, status: 'failed' };
+                    }
+
+                    try {
+                        await StockAlertModel.updateOne(
+                            { _id: alert.id, deliveryStatus: 'sending' },
+                            { $set: { deliveryStatus: 'sent' } }
+                        );
+                    } catch (error) {
+                        console.error('Price-alert email was sent but delivery status could not be saved.', {
+                            kind: error instanceof Error ? error.name : 'UnknownError',
+                        });
+                    }
+                    return { sent: true, status: 'sent' };
+                });
+                return { claimed: true, emailed: delivery.sent };
+            } catch (error) {
+                console.error('Price alert processing failed; other alerts will continue.', {
+                    alertId: alert.id,
+                    kind: error instanceof Error ? error.name : 'UnknownError',
+                });
+                return { claimed: false, emailed: false };
+            }
+        });
+
+        return {
+            success: true,
+            checked: eligibleAlerts.length,
+            triggered: deliveryResults.filter((result) => result.claimed).length,
+            emailed: deliveryResults.filter((result) => result.emailed).length,
+        };
+    }
+);
+
+export const checkVolumeAlerts = inngest.createFunction(
+    {
+        id: 'check-volume-alerts',
+        triggers: [{ cron: PRICE_ALERT_CHECK_CRON }],
+    },
+    async ({ step }) => {
+        const alerts = await step.run('load-active-volume-alerts', async () => {
+            await connectToDatabase();
+            const activeAlerts = await StockVolumeAlertModel.find({
+                active: true,
+                $or: [{ deliveryStatus: 'pending' }, { deliveryStatus: { $exists: false } }],
+            }).lean();
+            return activeAlerts.map((alert) => ({
+                id: String(alert._id),
                 email: alert.email,
                 symbol: alert.symbol,
                 company: alert.company,
-                alertType: alert.alertType,
-                currentPrice: formatPrice(currentPrice),
-                targetPrice: formatPrice(alert.threshold),
+                thresholdMultiplier: alert.thresholdMultiplier,
             }));
+        });
+        if (alerts.length === 0) return { success: true, checked: 0, triggered: 0, emailed: 0 };
 
-            await step.run(`deactivate-alert-${alert.id}`, async () => {
-                await connectToDatabase();
-                await StockAlertModel.updateOne(
-                    { _id: alert.id, active: true },
-                    { $set: { active: false, triggeredAt: new Date(), triggeredPrice: currentPrice } }
-                );
+        const symbols = [...new Set(alerts.map((alert) => alert.symbol))];
+        const volumeResults = await mapWithConcurrencySettled(symbols, PRICE_ALERT_QUOTE_CONCURRENCY, async (symbol, index) => {
+            const stepId = symbol.replace(/[^A-Z0-9]/g, '-');
+            return step.run(`volume-history-${index}-${stepId}`, () => getStockDailyVolumes(symbol, 45));
+        });
+        const volumesBySymbol = new Map(volumeResults.flatMap((result, index) => {
+            if (result.status === 'fulfilled') return [[symbols[index], result.value] as [string, number[]]];
+            console.error('Volume alert history failed; other symbols will continue.', {
+                symbol: symbols[index],
+                kind: result.reason instanceof Error ? result.reason.name : 'UnknownError',
             });
-            triggered++;
-        }
+            return [];
+        }));
 
-        return { success: true, checked: alerts.length, triggered };
+        const results = await mapWithConcurrency(alerts, PRICE_ALERT_EMAIL_CONCURRENCY, async (alert) => {
+            try {
+                const volumes = volumesBySymbol.get(alert.symbol);
+                if (!volumes || volumes.length < 21) return { claimed: false, emailed: false };
+                const spike = calculateVolumeSpike(volumes, alert.thresholdMultiplier, 20);
+                if (!spike || !isVolumeAlertTriggered(spike.currentVolume, spike.averageVolume, alert.thresholdMultiplier)) {
+                    return { claimed: false, emailed: false };
+                }
+
+                const claimed = await step.run(`claim-volume-alert-${alert.id}`, async () => {
+                    await connectToDatabase();
+                    const result = await StockVolumeAlertModel.updateOne(
+                        {
+                            _id: alert.id,
+                            active: true,
+                            $or: [{ deliveryStatus: 'pending' }, { deliveryStatus: { $exists: false } }],
+                        },
+                        {
+                            $set: {
+                                active: false,
+                                deliveryStatus: 'claimed',
+                                triggeredAt: new Date(),
+                                currentVolume: spike.currentVolume,
+                                averageVolume: spike.averageVolume,
+                            },
+                        }
+                    );
+                    return result.modifiedCount === 1;
+                });
+                if (!claimed) return { claimed: false, emailed: false };
+
+                const delivery = await step.run(`email-volume-alert-${alert.id}`, async () => {
+                    await connectToDatabase();
+                    const sending = await StockVolumeAlertModel.updateOne(
+                        { _id: alert.id, deliveryStatus: 'claimed' },
+                        { $set: { deliveryStatus: 'sending' } }
+                    );
+                    if (sending.modifiedCount !== 1) return { sent: false };
+                    try {
+                        await sendStockVolumeAlertEmail({
+                            email: alert.email,
+                            symbol: alert.symbol,
+                            company: alert.company,
+                            multiplier: alert.thresholdMultiplier,
+                            currentVolume: spike.currentVolume,
+                            averageVolume: spike.averageVolume,
+                        });
+                    } catch (error) {
+                        console.error('Volume-alert email failed; automatic resend is suppressed to avoid duplicates.', {
+                            kind: error instanceof Error ? error.name : 'UnknownError',
+                        });
+                        await StockVolumeAlertModel.updateOne(
+                            { _id: alert.id, deliveryStatus: 'sending' },
+                            { $set: { deliveryStatus: 'failed' } }
+                        ).catch(() => undefined);
+                        return { sent: false };
+                    }
+                    await StockVolumeAlertModel.updateOne(
+                        { _id: alert.id, deliveryStatus: 'sending' },
+                        { $set: { deliveryStatus: 'sent' } }
+                    ).catch((error) => {
+                        console.error('Volume-alert email was sent but delivery status could not be saved.', {
+                            kind: error instanceof Error ? error.name : 'UnknownError',
+                        });
+                    });
+                    return { sent: true };
+                });
+                return { claimed: true, emailed: delivery.sent };
+            } catch (error) {
+                console.error('Volume alert processing failed; other alerts will continue.', {
+                    alertId: alert.id,
+                    kind: error instanceof Error ? error.name : 'UnknownError',
+                });
+                return { claimed: false, emailed: false };
+            }
+        });
+
+        return {
+            success: true,
+            checked: alerts.length,
+            triggered: results.filter((result) => result.claimed).length,
+            emailed: results.filter((result) => result.emailed).length,
+        };
     }
 );

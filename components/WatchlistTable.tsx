@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import WatchlistButton from '@/components/WatchlistButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import EmptyState from '@/components/ui/empty-state';
 import { updateWatchlistNote } from '@/lib/actions/watchlist.actions';
 
 type WatchlistTableProps = {
@@ -17,33 +18,38 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
     const [watchlist, setWatchlist] = useState(initialWatchlist);
     const [editingSymbol, setEditingSymbol] = useState<string | null>(null);
     const [draftNote, setDraftNote] = useState('');
+    const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
 
     const removeItem = (symbol: string, isAdded: boolean) => {
         if (isAdded) return;
         setWatchlist((items) => items.filter((item) => item.symbol !== symbol));
     };
 
-    const saveNote = async (symbol: string) => {
+    const saveNote = async (symbol: string, note: string) => {
+        setSavingSymbol(symbol);
         try {
-            const result = await updateWatchlistNote(symbol, draftNote);
+            const result = await updateWatchlistNote(symbol, note);
             if (!result.success) {
                 toast.error(result.error);
                 return;
             }
-            setWatchlist((items) => items.map((item) => item.symbol === symbol ? { ...item, note: draftNote.trim() } : item));
-            setEditingSymbol(null);
+            setWatchlist((items) => items.map((item) => item.symbol === symbol ? { ...item, note: note.trim() } : item));
+            setEditingSymbol((current) => current === symbol ? null : current);
             toast.success('Watchlist note updated');
         } catch {
             toast.error('The watchlist note could not be saved. Please try again.');
+        } finally {
+            setSavingSymbol((current) => current === symbol ? null : current);
         }
     };
 
     if (watchlist.length === 0) {
         return (
-            <div className="rounded-xl border border-white/10 bg-white/5 p-8 text-center">
-                <p className="text-gray-300">Your watchlist is empty.</p>
-                <Link href="/search" className="mt-3 inline-block text-yellow-400 hover:underline">Find stocks to follow</Link>
-            </div>
+            <EmptyState
+                title="Your watchlist is empty."
+                action={<Link href="/search" className="text-yellow-400 hover:underline">Find stocks to follow</Link>}
+                className="rounded-xl bg-white/5 p-8 text-center"
+            />
         );
     }
 
@@ -63,7 +69,7 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
                     {watchlist.map((item) => (
                         <tr key={item.symbol}>
                             <td className="px-5 py-4">
-                                <Link href={`/stocks/${encodeURIComponent(item.symbol)}`} className="font-medium text-gray-100 hover:text-yellow-400">
+                                <Link href={`/stocks/${encodeURIComponent(item.symbol)}?from=watchlist`} className="font-medium text-gray-100 hover:text-yellow-400">
                                     {item.company}
                                 </Link>
                             </td>
@@ -78,7 +84,7 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
                                             aria-label={`Note for ${item.symbol}`}
                                             placeholder="Add a note"
                                         />
-                                        <Button type="button" size="icon" aria-label="Save note" onClick={() => void saveNote(item.symbol)}>
+                                        <Button type="button" size="icon" aria-label="Save note" disabled={savingSymbol === item.symbol} onClick={() => void saveNote(item.symbol, draftNote)}>
                                             <Check />
                                         </Button>
                                         <Button type="button" size="icon" variant="ghost" aria-label="Cancel editing note" onClick={() => setEditingSymbol(null)}>
@@ -100,7 +106,7 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
                                     </div>
                                 )}
                             </td>
-                            <td className="px-5 py-4 text-gray-400">{new Date(item.addedAt).toLocaleDateString()}</td>
+                            <td className="px-5 py-4 text-gray-400">{new Date(item.addedAt).toLocaleDateString('en-US', { timeZone: 'UTC' })}</td>
                             <td className="px-5 py-4 text-right">
                                 <WatchlistButton
                                     symbol={item.symbol}

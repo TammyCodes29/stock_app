@@ -4,8 +4,12 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 
 
-const NavItems = () => {
+const NavItems = ({ isAdmin = false }: { isAdmin?: boolean }) => {
     const pathname = usePathname();
+    const items = [
+        ...NAV_ITEMS,
+        ...(isAdmin ? [{ href: '/admin', label: 'Admin' }] : []),
+    ];
 
     const isActive = (path: string) => {
         if (path === '/')
@@ -15,7 +19,7 @@ const NavItems = () => {
     }
     return (
         <ul className="flex flex-col sm:flex-row p-2 gap-3 sm:gap-10  font-medium">
-            {NAV_ITEMS.map(({href, label}) => (
+            {items.map(({href, label}) => (
                 <li key={href}>
                     <Link href={href} className={`hover:text-yellow-500 transition-colors ${
                         isActive(href) ? 'text-gray-100' : ''

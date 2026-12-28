@@ -1,5 +1,7 @@
 import { Schema, model, models, type Document, type Model } from 'mongoose';
 
+export type PriceAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
+
 export interface StockAlert extends Document {
     userId: string;
     email: string;
@@ -9,6 +11,7 @@ export interface StockAlert extends Document {
     alertType: 'upper' | 'lower';
     threshold: number;
     active: boolean;
+    deliveryStatus: PriceAlertDeliveryStatus;
     createdAt: Date;
     triggeredAt?: Date;
     triggeredPrice?: number;
@@ -24,6 +27,7 @@ const StockAlertSchema = new Schema<StockAlert>(
         alertType: { type: String, enum: ['upper', 'lower'], required: true },
         threshold: { type: Number, required: true, min: 0 },
         active: { type: Boolean, default: true, index: true },
+        deliveryStatus: { type: String, enum: ['pending', 'claimed', 'sending', 'sent', 'failed'], default: 'pending', index: true },
         triggeredAt: { type: Date },
         triggeredPrice: { type: Number },
     },
@@ -31,6 +35,7 @@ const StockAlertSchema = new Schema<StockAlert>(
 );
 
 StockAlertSchema.index({ userId: 1, symbol: 1, active: 1 });
+StockAlertSchema.index({ active: 1, deliveryStatus: 1, symbol: 1 });
 
 export const StockAlertModel: Model<StockAlert> =
     (models?.StockAlert as Model<StockAlert>) || model<StockAlert>('StockAlert', StockAlertSchema);

@@ -1,11 +1,15 @@
 import Header from "@/components/Header";
 import {auth} from "@/lib/better-auth/auth";
+import { Suspense } from "react";
+import { connection } from "next/server";
 import {headers} from "next/headers";
 import {redirect} from "next/navigation";
+import { isAdminEmail } from '@/lib/admin';
 
 export const instant = false;
 
-const Layout = async ({ children }: { children : React.ReactNode }) => {
+const AuthenticatedContent = async ({ children }: { children: React.ReactNode }) => {
+    await connection();
     const session = await auth.api.getSession({ headers: await headers() });
 
     if(!session?.user) redirect('/sign-in');
@@ -14,11 +18,12 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
         id: session.user.id,
         name: session.user.name,
         email: session.user.email,
+        image: session.user.image ?? null,
     }
 
     return (
         <main className="min-h-screen text-gray-400">
-            <Header user={user} />
+            <Header user={user} isAdmin={isAdminEmail(user.email)} />
 
             <div className="container py-10">
                 {children}
@@ -26,4 +31,11 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
         </main>
     )
 }
-export default Layout
+
+const Layout = ({ children }: { children: React.ReactNode }) => (
+    <Suspense fallback={<main className="min-h-screen p-8 text-gray-400" aria-busy="true">Loading your account…</main>}>
+        <AuthenticatedContent>{children}</AuthenticatedContent>
+    </Suspense>
+);
+
+export default Layout;

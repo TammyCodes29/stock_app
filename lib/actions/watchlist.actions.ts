@@ -4,20 +4,19 @@ import { auth } from '@/lib/better-auth/auth';
 import { connectToDatabase } from '@/database/mongoose';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { headers } from 'next/headers';
+import { validateWatchlistInput, validateWatchlistNote, withUserScope } from '@/lib/actions/validation';
 
 const getCurrentUserId = async () => {
     const session = await auth.api.getSession({ headers: await headers() });
     return session?.user?.id ?? null;
 };
 
-const normalizeSymbol = (symbol: string) => symbol.trim().toUpperCase();
-
 export async function getWatchlistItems() {
     const userId = await getCurrentUserId();
     if (!userId) return [];
 
     await connectToDatabase();
-    const items = await Watchlist.find({ userId }).sort({ addedAt: -1 }).lean();
+    const items = await Watchlist.find(withUserScope(userId)).sort({ addedAt: -1 }).lean();
 
     return items.map(({ symbol, company, note, addedAt }) => ({
         symbol,
@@ -32,7 +31,7 @@ export async function getCurrentWatchlistSymbols(): Promise<string[]> {
     if (!userId) return [];
 
     await connectToDatabase();
-    const items = await Watchlist.find({ userId }, { symbol: 1 }).lean();
+    const items = await Watchlist.find(withUserScope(userId), { symbol: 1 }).lean();
     return items.map(({ symbol }) => symbol);
 }
 
@@ -40,19 +39,14 @@ export async function addToWatchlist(symbol: string, company: string) {
     const userId = await getCurrentUserId();
     if (!userId) return { success: false, error: 'Sign in to manage your watchlist.' };
 
-    const normalizedSymbol = typeof symbol === 'string' ? normalizeSymbol(symbol) : '';
-    const normalizedCompany = typeof company === 'string' ? company.trim() : '';
-    if (!/^[A-Z0-9.^-]{1,20}$/.test(normalizedSymbol)) {
-        return { success: false, error: 'Enter a valid stock symbol.' };
-    }
-    if (!normalizedCompany || normalizedCompany.length > 150) {
-        return { success: false, error: 'Enter a valid company name.' };
-    }
+    const validation = validateWatchlistInput(symbol, company);
+    if (!validation.success) return { success: false, error: validation.error };
+    const { symbol: normalizedSymbol, company: normalizedCompany } = validation.value;
 
     try {
         await connectToDatabase();
         await Watchlist.updateOne(
-            { userId, symbol: normalizedSymbol },
+            withUserScope(userId, { symbol: normalizedSymbol }),
             { $setOnInsert: { userId, symbol: normalizedSymbol, company: normalizedCompany } },
             { upsert: true }
         );
@@ -67,14 +61,14 @@ export async function removeFromWatchlist(symbol: string) {
     const userId = await getCurrentUserId();
     if (!userId) return { success: false, error: 'Sign in to manage your watchlist.' };
 
-    const normalizedSymbol = typeof symbol === 'string' ? normalizeSymbol(symbol) : '';
+    const normalizedSymbol = typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
     if (!/^[A-Z0-9.^-]{1,20}$/.test(normalizedSymbol)) {
         return { success: false, error: 'Enter a valid stock symbol.' };
     }
 
     try {
         await connectToDatabase();
-        await Watchlist.deleteOne({ userId, symbol: normalizedSymbol });
+        await Watchlist.deleteOne(withUserScope(userId, { symbol: normalizedSymbol }));
         return { success: true };
     } catch (error) {
         console.error('Failed to remove stock from watchlist:', error);
@@ -86,19 +80,18 @@ export async function updateWatchlistNote(symbol: string, note: string) {
     const userId = await getCurrentUserId();
     if (!userId) return { success: false, error: 'Sign in to update your watchlist.' };
 
-    const normalizedSymbol = typeof symbol === 'string' ? normalizeSymbol(symbol) : '';
-    const normalizedNote = typeof note === 'string' ? note.trim() : '';
+    const normalizedSymbol = typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
     if (!/^[A-Z0-9.^-]{1,20}$/.test(normalizedSymbol)) {
         return { success: false, error: 'Enter a valid stock symbol.' };
     }
-    if (normalizedNote.length > 250) {
-        return { success: false, error: 'Notes must be 250 characters or fewer.' };
-    }
+    const noteValidation = validateWatchlistNote(note);
+    if (!noteValidation.success) return { success: false, error: noteValidation.error };
+    const normalizedNote = noteValidation.value;
 
     try {
         await connectToDatabase();
         const result = await Watchlist.updateOne(
-            { userId, symbol: normalizedSymbol },
+            withUserScope(userId, { symbol: normalizedSymbol }),
             { $set: { note: normalizedNote } }
         );
         if (result.matchedCount === 0) return { success: false, error: 'This stock is no longer in your watchlist.' };
@@ -125,7 +118,7 @@ export async function getWatchlistSymbolsByEmail(email: string): Promise<string[
         const userId = (user.id as string) || String(user._id || '');
         if (!userId) return [];
 
-        const items = await Watchlist.find({ userId }, { symbol: 1 }).lean();
+        const items = await Watchlist.find(withUserScope(userId), { symbol: 1 }).lean();
         return items.map((i) => String(i.symbol));
     } catch (err) {
         console.error('getWatchlistSymbolsByEmail error:', err);

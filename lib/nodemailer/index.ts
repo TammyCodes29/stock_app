@@ -5,6 +5,14 @@ import {
     STOCK_ALERT_UPPER_EMAIL_TEMPLATE,
     WELCOME_EMAIL_TEMPLATE,
 } from '@/lib/nodemailer/templates';
+import { escapeHtml, normalizeAppUrl, replaceTemplateToken } from '@/lib/nodemailer/template-utils';
+
+const withConfiguredAppUrl = (template: string) => {
+    const appUrl = escapeHtml(normalizeAppUrl(process.env.BETTER_AUTH_URL));
+    return template
+        .replaceAll('https://stock-market-dev.vercel.app/', () => `${appUrl}/`)
+        .replaceAll('https://signalist.app', () => appUrl);
+};
 
 export const transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -15,9 +23,13 @@ export const transporter = nodemailer.createTransport({
 })
 
 export const sendWelcomeEmail = async ({ email, name,intro }: WelcomeEmailData) =>{
-    const htmlTemplate = WELCOME_EMAIL_TEMPLATE
-        .replace(`{{name}}`, name)
-        .replace(`{{intro}}`, intro);
+    const htmlTemplate = withConfiguredAppUrl(
+        replaceTemplateToken(
+            replaceTemplateToken(WELCOME_EMAIL_TEMPLATE, '{{name}}', escapeHtml(name)),
+            '{{intro}}',
+            escapeHtml(intro)
+        )
+    );
 
     const mailOptions = {
         from: `"Signalist" <signalist@jsmastery.pro>`,
@@ -33,9 +45,14 @@ export const sendWelcomeEmail = async ({ email, name,intro }: WelcomeEmailData) 
 export const sendNewsSummaryEmail = async (
     { email, date, newsContent }: { email: string; date: string; newsContent: string }
 ): Promise<void> => {
-    const htmlTemplate = NEWS_SUMMARY_EMAIL_TEMPLATE
-        .replace('{{date}}', date)
-        .replace('{{newsContent}}', newsContent);
+    const safeNewsContent = escapeHtml(newsContent.slice(0, 12000)).replaceAll('\n', '<br>');
+    const htmlTemplate = withConfiguredAppUrl(
+        replaceTemplateToken(
+            replaceTemplateToken(NEWS_SUMMARY_EMAIL_TEMPLATE, '{{date}}', escapeHtml(date)),
+            '{{newsContent}}',
+            safeNewsContent
+        )
+    );
 
     const mailOptions = {
         from: `"Signalist News" <signalist@jsmastery.pro>`,
@@ -47,13 +64,6 @@ export const sendNewsSummaryEmail = async (
 
     await transporter.sendMail(mailOptions);
 };
-
-const escapeHtml = (value: string) => value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 
 export const sendStockPriceAlertEmail = async ({
     email,
@@ -71,13 +81,17 @@ export const sendStockPriceAlertEmail = async ({
     targetPrice: string;
 }): Promise<void> => {
     const template = alertType === 'upper' ? STOCK_ALERT_UPPER_EMAIL_TEMPLATE : STOCK_ALERT_LOWER_EMAIL_TEMPLATE;
-    const html = template
-        .replaceAll('{{symbol}}', escapeHtml(symbol))
-        .replaceAll('{{company}}', escapeHtml(company))
-        .replaceAll('{{currentPrice}}', escapeHtml(currentPrice))
-        .replaceAll('{{targetPrice}}', escapeHtml(targetPrice))
-        .replaceAll('{{timestamp}}', escapeHtml(new Date().toLocaleString('en-US', { timeZone: 'UTC', timeZoneName: 'short' })))
-        .replaceAll('https://stock-market-dev.vercel.app/', escapeHtml(process.env.BETTER_AUTH_URL || 'https://signalist.app'));
+    let html = template;
+    for (const [token, value] of Object.entries({
+        '{{symbol}}': symbol,
+        '{{company}}': company,
+        '{{currentPrice}}': currentPrice,
+        '{{targetPrice}}': targetPrice,
+        '{{timestamp}}': new Date().toLocaleString('en-US', { timeZone: 'UTC', timeZoneName: 'short' }),
+    })) {
+        html = replaceTemplateToken(html, token, escapeHtml(value));
+    }
+    html = withConfiguredAppUrl(html);
 
     await transporter.sendMail({
         from: '"Signalist Alerts" <signalist@jsmastery.pro>',
@@ -85,5 +99,34 @@ export const sendStockPriceAlertEmail = async ({
         subject: `${symbol} price alert: target reached`,
         text: `${company} (${symbol}) reached the ${alertType} price alert at ${currentPrice}. Target: ${targetPrice}.`,
         html,
+    });
+};
+
+export const sendStockVolumeAlertEmail = async ({
+    email,
+    symbol,
+    company,
+    multiplier,
+    currentVolume,
+    averageVolume,
+}: {
+    email: string;
+    symbol: string;
+    company: string;
+    multiplier: number;
+    currentVolume: number;
+    averageVolume: number;
+}): Promise<void> => {
+    const appUrl = escapeHtml(normalizeAppUrl(process.env.BETTER_AUTH_URL));
+    const safeSymbol = escapeHtml(symbol);
+    const safeCompany = escapeHtml(company);
+    const observed = Math.round(currentVolume).toLocaleString('en-US');
+    const average = Math.round(averageVolume).toLocaleString('en-US');
+    await transporter.sendMail({
+        from: '"Signalist Alerts" <signalist@jsmastery.pro>',
+        to: email,
+        subject: `${symbol} volume spike alert`,
+        text: `${company} (${symbol}) traded ${observed} shares, at least ${multiplier.toFixed(1)}x its recent average of ${average}.`,
+        html: `<html><body style="background:#050505;color:#e5e7eb;font-family:Arial,sans-serif;padding:32px"><main style="max-width:560px;margin:auto;background:#141414;border:1px solid #30333A;border-radius:12px;padding:28px"><p style="color:#FDD458;text-transform:uppercase;letter-spacing:.15em">Signalist volume alert</p><h1>${safeCompany} (${safeSymbol})</h1><p>Trading volume reached <strong>${observed} shares</strong>, which is at least <strong>${multiplier.toFixed(1)}×</strong> the recent average of ${average} shares.</p><p style="margin-top:28px"><a href="${appUrl}" style="color:#FDD458">Open Signalist</a></p></main></body></html>`,
     });
 };

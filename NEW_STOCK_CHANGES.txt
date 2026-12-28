@@ -1,0 +1,102 @@
+SIGNALIST — NEW STOCK CHANGES
+Prepared for the next project commit. The previous pull request was not changed, and these working-tree changes have not been committed or pushed.
+
+PURPOSE
+This update addresses the open Copilot and CodeRabbit review findings in the stock dashboard and adds four requested market/operations features: volume-spike alerts, an earnings calendar, stock-news sentiment, and a restricted admin dashboard. It also documents what is new, why the changes were made, how to configure them, and what remains dependent on external providers.
+
+IMPLEMENTATION, STEP BY STEP
+
+1. Make dashboard loading independent.
+   The homepage no longer waits for Finnhub news and MongoDB watchlist queries before returning the TradingView widgets. The watchlist and news sections load in separate Suspense boundaries, each with a loading state and a specific failure state. Database/provider failures are not presented as an empty watchlist or empty news feed.
+
+2. Make scheduled market data current and resilient.
+   Price-alert quote requests bypass the normal short response cache. Price quotes and daily volume history are fetched with bounded concurrency and settled independently, so one symbol's failure does not abort other symbols. Each alert's claim/send operation is isolated too; an SMTP or database error for one alert is logged and counted without cancelling the rest of the batch. Daily summary emails use the same per-recipient isolation.
+
+3. Keep alert delivery race-safe.
+   Price and volume alerts move through pending, claimed, sending, sent, and failed states. Atomic database updates allow only one overlapping worker to claim an alert. Deletion is refused while the alert is claimed or sending, and the worker verifies the claimed-to-sending transition immediately before attempting email. This prevents a deleted alert from being sent and blocks duplicate sends on normal retries. SMTP cannot participate in a MongoDB transaction: an uncertain send can leave an alert in sending, which is deliberately not auto-retried because doing so could duplicate the email. Review that state before attempting manual recovery.
+
+4. Add volume-spike alerts.
+   Signed-in users can create and delete a per-symbol alert with a multiplier greater than 1 and at most 100. The Inngest job reads daily candles and compares the current session's volume with the mean of the previous 20 sessions. A matching alert is claimed once and sends an email showing the threshold, current volume, and baseline. The job runs on the same configurable schedule as price alerts (15 minutes by default); the provider's daily candle may be partial during market hours.
+
+5. Add earnings and sentiment views.
+   The Earnings page displays Finnhub's upcoming 30-day calendar, release timing, and EPS/revenue estimates, with explicit empty/unavailable states. Stock detail pages display Finnhub's aggregate bullish/bearish news sentiment when provided. Sentiment is labeled as a provider signal, not investment advice; Finnhub plan restrictions are reported as unavailable data rather than fabricated values.
+
+6. Add a read-only admin dashboard.
+   The server checks the signed-in account email against the comma-separated ADMIN_EMAILS environment variable. Only allowed emails see the Admin navigation item and dashboard. The page reports aggregate user/watchlist/alert counts and recent alert delivery activity; it intentionally excludes user emails, credentials, and account-level personal information. An empty or missing allowlist disables admin access.
+
+7. Fix review findings in search, watchlist, and details.
+   Search rejections now show an error instead of stale results or a misleading no-results state. Watchlist status follows updated server props, and note saves only close the edit session they started; refreshed server data resets the table through a stable key. Price-alert creation immediately inserts the returned saved alert rather than treating a failed follow-up list refresh as a failed create. Price/volume alert create and delete errors are surfaced to the user. Invalid stock symbols receive a 404, and missing Finnhub configuration/results produce a partial-data/unavailable view instead of throwing from stock details.
+
+8. Validate provider data and email output.
+   Finnhub earnings, sentiment, and candle payloads are runtime-validated. Unsafe or incomplete response records are rejected/filtered before rendering or alert decisions. AI-generated welcome/news text is escaped before insertion into email HTML; templates use callback-based token replacement so dollar sequences in user/company names are literal. Email footer and dashboard links now use the configured app URL. Prompt instructions require plain text and treat user/news values as untrusted data.
+
+9. Keep internal Finnhub helpers off the browser action surface.
+   Only the authenticated stock-search function is a Server Action. Quote, detail, news, earnings, and candle helpers are ordinary server functions used by protected pages or Inngest, preventing these internal functions from being invoked as anonymous public actions.
+
+WHY THIS IS SAFER THAN THE PREVIOUS BEHAVIOR
+- Independent panels and all-settled work keep partial service failures from taking down unrelated UI, symbols, or recipients.
+- Fresh quotes reduce incorrect threshold decisions caused by an intentionally cached page-data request.
+- Atomic state transitions narrow retry/overlap duplicates while making the unavoidable SMTP-versus-database uncertainty explicit instead of silently resending.
+- Response validation and escaped email text reduce malformed-provider and HTML-injection risks.
+- Admin authorization is enforced on the server for every data request; hiding a navigation link alone is not treated as security.
+- The review suggestions are implemented as isolated helpers/actions/components, with focused tests, rather than broad rewrites of existing UI or providers.
+
+FILES CREATED FOR THIS UPGRADE
+- app/(root)/admin/page.tsx — protected operations dashboard UI.
+- app/(root)/earnings/page.tsx — upcoming earnings calendar UI.
+- components/StockNewsSentiment.tsx — stock sentiment panel.
+- components/VolumeAlertManager.tsx — create/list/delete volume alert UI.
+- database/models/volume-alert.model.ts — persistent volume-alert schema and indexes.
+- lib/actions/admin.actions.ts — authenticated/allowlisted aggregate admin data action.
+- lib/actions/search.actions.ts — dedicated authenticated Server Action for browser stock searches.
+- lib/actions/volume-alert.actions.ts — user-scoped volume-alert CRUD actions.
+- lib/admin.ts and lib/admin.test.ts — server-side allowlist logic and tests.
+- lib/finnhub/features.ts and lib/finnhub/features.test.ts — earnings, sentiment, and daily-candle parsers/tests.
+- lib/inngest/volume-alerts.ts and lib/inngest/volume-alerts.test.ts — pure volume baseline/threshold logic and tests.
+- lib/nodemailer/template-utils.ts and lib/nodemailer/template-utils.test.ts — HTML escaping, literal replacement, URL normalization and tests.
+- NEW_STOCK_CHANGES.txt — this change record.
+- IMPLEMENTATION_HANDOFF.txt — living project handoff restored and refreshed at the user's earlier request.
+
+FILES MODIFIED FOR THIS UPGRADE
+- app/(root)/layout.tsx — compute admin navigation eligibility server-side.
+- app/(root)/page.tsx and components/DashboardOverview.tsx — independent streamed data panels.
+- app/(root)/search/page.tsx and components/StockSearch.tsx — use the isolated Server Action and distinguish search/watchlist failures from no results.
+- app/(root)/stocks/[symbol]/page.tsx — invalid-symbol 404, volume alerts, sentiment, stable date formatting.
+- app/(root)/watchlist/page.tsx and components/WatchlistTable.tsx — readable database errors, prop refresh and edit-session safety.
+- components/Header.tsx, NavItems.tsx, UserDropdown.tsx — admin and earnings navigation.
+- components/StockAlertManager.tsx and components/WatchlistButton.tsx — confirmed mutation responses, error states, delete locks, and prop synchronization.
+- app/api/inngest/route.ts and lib/inngest/functions.ts — register/run volume checks; isolate alert/news delivery failures; bypass quote cache.
+- lib/actions/alert.actions.ts, lib/actions/finnhub.actions.ts, lib/actions/validation.ts, and lib/actions/validation.test.ts — alert locking, Finnhub additions, and input validation.
+- lib/finnhub/validation.ts and lib/finnhub/validation.test.ts — stock-symbol validation and response parsing coverage.
+- lib/inngest/price-alerts.ts and lib/inngest/price-alerts.test.ts — delivery lock predicate and tests.
+- lib/nodemailer/index.ts and lib/inngest/prompts.ts — escaped email content and configured links.
+- lib/utils.ts and lib/utils.test.ts — settled bounded concurrency helper and regression test.
+- package.json — include all new tests in npm test.
+- README.md — document ADMIN_EMAILS, the new market features, schedules, data availability, and delivery semantics.
+
+SUPPORTING RELIABILITY FILES ALREADY IN THE CURRENT UNCOMMITTED WORKING SET
+The current working set also contains the earlier reliability pass associated with the previous prerender/review work. These are retained, not newly recreated in this latest feature pass:
+- app/(root)/loading.tsx and components/ui/empty-state.tsx, error-state.tsx, section-card.tsx, section-heading.tsx — reusable streaming/loading/empty/error UI.
+- lib/finnhub/client.ts and client.test.ts — bounded HTTP retries/timeouts and tests.
+- lib/actions/watchlist.actions.ts and database/models/alert.model.ts — prior user-scoped validation/alert state work.
+- types/global.d.ts — project data shapes.
+
+CONFIGURATION
+- Existing required provider/app settings remain as documented in README.md: MONGODB_URI, BETTER_AUTH_SECRET, BETTER_AUTH_URL, FINNHUB_API_KEY, OPENROUTER_API_KEY, NODEMAILER_EMAIL, and NODEMAILER_PASSWORD.
+- Optional: ADMIN_EMAILS=owner@example.com,another@example.com. Use real email addresses separated by commas in local environment settings or Vercel environment variables; never commit secrets.
+- Inngest local development still needs the Next.js app and `npm run inngest:dev` running in separate terminals. Production scheduled work requires the deployed endpoint to be connected to Inngest Cloud.
+- Finnhub `/news-sentiment` access may depend on the account plan. The earnings/candle/calendar data and email delivery also require provider/network access at runtime.
+
+VERIFICATION
+- `npm test` — passed, 31 tests (pure/unit tests; no MongoDB/provider/email calls).
+- `npx tsc --noEmit --incremental false` — passed.
+- `npm run lint` — passed.
+- `npm run build` — passed after the dedicated authenticated search action was separated from server-only Finnhub helpers. Next.js generated request-time streamed routes for dashboard, admin, earnings, search, stock details, and watchlist.
+- Local integration check: `/api/inngest` returned `function_count: 4`, and the Dev Server logged `apps synced`. Port `8288` was already occupied, so the temporary verification server selected `8290`; the pre-existing listener was not changed.
+- No workflow event, Finnhub paid-plan request, SMTP send, or browser visual test was performed for this upgrade.
+
+WORKING-TREE NOTES
+- No commit or push was made. These changes are intended for the next commit; PR #7 was not modified or reopened.
+- The temporary Next.js and Inngest processes used for the sync check are session-scoped; the existing process occupying `8288` was left alone.
+- The previously requested `.env.example` deletion is left intact. The unrelated untracked `.codex/` directory was not touched.
+- `.env.example` and the handoff had appeared as deleted in the current Git status; this restores the handoff only. Credentials and `.env` files were not edited.
