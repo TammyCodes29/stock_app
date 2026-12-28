@@ -1,0 +1,152 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { BellPlus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { createPriceAlert, deletePriceAlert, getPriceAlerts } from '@/lib/actions/alert.actions';
+import { formatPrice } from '@/lib/utils';
+
+type StockAlertManagerProps = {
+    symbol: string;
+    company: string;
+    initialAlerts: Alert[];
+};
+
+const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManagerProps) => {
+    const [alerts, setAlerts] = useState(initialAlerts);
+    const [isOpen, setIsOpen] = useState(false);
+    const [alertType, setAlertType] = useState<'upper' | 'lower'>('upper');
+    const [threshold, setThreshold] = useState('');
+    const [alertName, setAlertName] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
+
+    const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        setIsSaving(true);
+        try {
+            const result = await createPriceAlert({ symbol, company, alertName, alertType, threshold });
+            if (!result.success) {
+                toast.error(result.error);
+                return;
+            }
+
+            setAlerts(await getPriceAlerts(symbol));
+            setThreshold('');
+            setAlertName('');
+            setIsOpen(false);
+            toast.success('Price alert created');
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleDelete = async (alertId: string) => {
+        const result = await deletePriceAlert(alertId);
+        if (!result.success) {
+            toast.error(result.error);
+            return;
+        }
+        setAlerts((current) => current.filter((alert) => alert.id !== alertId));
+        toast.success('Price alert deleted');
+    };
+
+    return (
+        <section className="space-y-4 rounded-xl border border-white/10 bg-white/5 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 className="text-xl font-semibold text-gray-100">Price alerts</h2>
+                    <p className="mt-1 text-sm text-gray-400">Get an email when {symbol} reaches your target.</p>
+                </div>
+                <Button type="button" onClick={() => setIsOpen(true)} className="gap-2">
+                    <BellPlus /> Create alert
+                </Button>
+            </div>
+
+            {alerts.length === 0 ? (
+                <p className="text-sm text-gray-400">You do not have any price alerts for this stock.</p>
+            ) : (
+                <ul className="divide-y divide-white/10">
+                    {alerts.map((alert) => (
+                        <li key={alert.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                            <div>
+                                <p className="font-medium text-gray-100">{alert.alertName}</p>
+                                <p className="mt-1 text-sm text-gray-400">
+                                    Price {alert.alertType === 'upper' ? '≥' : '≤'} {formatPrice(alert.threshold)}
+                                    {' · '}{alert.active ? 'Active' : 'Triggered'}
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Delete ${alert.alertName}`}
+                                onClick={() => void handleDelete(alert.id)}
+                                className="text-gray-400 hover:text-red-400"
+                            >
+                                <Trash2 />
+                            </Button>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            <Dialog open={isOpen} onOpenChange={setIsOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Create a price alert</DialogTitle>
+                        <DialogDescription>We’ll check {company} ({symbol}) periodically and email you when the price reaches your target.</DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <label className="block space-y-2">
+                            <span className="text-sm font-medium">Alert name</span>
+                            <Input
+                                value={alertName}
+                                onChange={(event) => setAlertName(event.target.value)}
+                                maxLength={80}
+                                placeholder={`${symbol} price alert`}
+                            />
+                        </label>
+                        <label className="block space-y-2">
+                            <span className="text-sm font-medium">Notify me when the price is</span>
+                            <select
+                                value={alertType}
+                                onChange={(event) => setAlertType(event.target.value as 'upper' | 'lower')}
+                                className="h-10 w-full rounded-lg border border-white/15 bg-slate-950 px-3 text-gray-100"
+                            >
+                                <option value="upper">At or above my target</option>
+                                <option value="lower">At or below my target</option>
+                            </select>
+                        </label>
+                        <label className="block space-y-2">
+                            <span className="text-sm font-medium">Target price (USD)</span>
+                            <Input
+                                type="number"
+                                min="0.01"
+                                max="1000000000"
+                                step="0.01"
+                                value={threshold}
+                                onChange={(event) => setThreshold(event.target.value)}
+                                placeholder="e.g. 200.00"
+                                required
+                            />
+                        </label>
+                        <Button type="submit" disabled={isSaving || !threshold} className="w-full">
+                            {isSaving ? 'Creating alert…' : 'Save alert'}
+                        </Button>
+                    </form>
+                </DialogContent>
+            </Dialog>
+        </section>
+    );
+};
+
+export default StockAlertManager;
