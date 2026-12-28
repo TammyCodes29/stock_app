@@ -1,24 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseAvatarImageUrl } from './profile-validation.ts';
+import { parseAvatarImage } from './profile-validation.ts';
 
-test('accepts and normalizes HTTPS avatar URLs', () => {
-    assert.deepEqual(parseAvatarImageUrl(' https://example.com/avatar.png '), {
+test('accepts a supported local PNG image data URL', () => {
+    const image = 'data:image/png;base64,iVBORw0KGgo=';
+    assert.deepEqual(parseAvatarImage(image), {
         success: true,
-        image: 'https://example.com/avatar.png',
+        image,
     });
 });
 
-test('treats an empty URL as removing the avatar', () => {
-    assert.deepEqual(parseAvatarImageUrl('  '), { success: true, image: null });
-    assert.deepEqual(parseAvatarImageUrl(null), { success: true, image: null });
+test('treats an empty value or null as removing the avatar', () => {
+    assert.deepEqual(parseAvatarImage('  '), { success: true, image: null });
+    assert.deepEqual(parseAvatarImage(null), { success: true, image: null });
 });
 
-test('rejects non-HTTPS, malformed, credentialed, and oversized URLs', () => {
-    assert.deepEqual(parseAvatarImageUrl('http://example.com/avatar.png'), { success: false });
-    assert.deepEqual(parseAvatarImageUrl('javascript:alert(1)'), { success: false });
-    assert.deepEqual(parseAvatarImageUrl('https://user:password@example.com/avatar.png'), { success: false });
-    assert.deepEqual(parseAvatarImageUrl('not a URL'), { success: false });
-    assert.deepEqual(parseAvatarImageUrl(`https://example.com/${'a'.repeat(2048)}`), { success: false });
-    assert.deepEqual(parseAvatarImageUrl(42), { success: false });
+test('rejects remote URLs, unsupported types, malformed bytes, and oversized images', () => {
+    const oversizedPng = Buffer.concat([
+        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        Buffer.alloc(512 * 1024),
+    ]).toString('base64');
+    assert.deepEqual(parseAvatarImage('https://example.com/avatar.png'), { success: false });
+    assert.deepEqual(parseAvatarImage('data:image/svg+xml;base64,PHN2Zz4='), { success: false });
+    assert.deepEqual(parseAvatarImage('data:image/png;base64,not-an-image'), { success: false });
+    assert.deepEqual(parseAvatarImage(`data:image/png;base64,${oversizedPng}`), { success: false });
+    assert.deepEqual(parseAvatarImage(42), { success: false });
 });

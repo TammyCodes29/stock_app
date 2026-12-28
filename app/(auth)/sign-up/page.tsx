@@ -3,6 +3,7 @@
 import {useForm} from "react-hook-form";
 import {Button} from "@/components/ui/button";
 import InputField from "@/components/forms/InputField";
+import PasswordField from "@/components/forms/PasswordField";
 import SelectField from "@/components/forms/SelectField";
 import {INVESTMENT_GOALS, PREFERRED_INDUSTRIES, RISK_TOLERANCE_OPTIONS} from "@/lib/constants";
 import {CountrySelectField} from "@/components/forms/CountrySelectField";
@@ -45,6 +46,9 @@ const SignUp = () => {
                 });
             }
 
+            toast.success('Account created', {
+                description: 'Check your inbox for a verification link. If it does not arrive, use the resend option on the sign-in page.',
+            });
             router.push('/');
         } catch (e) {
             console.error('Sign up failed', e);
@@ -93,11 +97,10 @@ const SignUp = () => {
                     }}
                 />
 
-                <InputField
+                <PasswordField
                     name="password"
                     label="Password"
                     placeholder="Enter a strong password"
-                    type="password"
                     register={register}
                     error={errors.password}
                     validation={{

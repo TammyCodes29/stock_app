@@ -13,7 +13,6 @@ import StockAlertManager from '@/components/StockAlertManager';
 import VolumeAlertManager from '@/components/VolumeAlertManager';
 import StockNewsSentiment from '@/components/StockNewsSentiment';
 import EmptyState from '@/components/ui/empty-state';
-import ErrorState from '@/components/ui/error-state';
 import SectionHeading from '@/components/ui/section-heading';
 import {
     CANDLE_CHART_WIDGET_CONFIG,
@@ -55,10 +54,6 @@ const StockDetailsContent = async ({ params, searchParams }: StockDetailsPagePro
                 description={[details.profile?.exchange, details.profile?.country, details.profile?.currency].filter(Boolean).join(' · ') || 'Company information'}
                 action={<WatchlistButton key={`${symbol}-${watchlistSymbols.includes(symbol)}`} symbol={symbol} company={company} isInWatchlist={watchlistSymbols.includes(symbol)} />}
             />
-
-            {details.hasProviderErrors && (
-                <ErrorState title="Some market data could not be loaded from Finnhub." description="Available company and chart information is still shown." />
-            )}
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-white/10 bg-white/5 p-5">

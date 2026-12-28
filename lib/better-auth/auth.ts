@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { mongodbAdapter} from "better-auth/adapters/mongodb";
 import { connectToDatabase} from "@/database/mongoose";
 import { nextCookies} from "better-auth/next-js";
+import { sendVerificationEmail as sendSignalistVerificationEmail } from '@/lib/nodemailer';
 
 const createAuth = (db: Parameters<typeof mongodbAdapter>[0]) => betterAuth({
     database: mongodbAdapter(db),
@@ -14,6 +15,16 @@ const createAuth = (db: Parameters<typeof mongodbAdapter>[0]) => betterAuth({
         minPasswordLength: 8,
         maxPasswordLength: 128,
         autoSignIn: true,
+    },
+    emailVerification: {
+        sendOnSignUp: true,
+        sendVerificationEmail: async ({ user, url }) => {
+            try {
+                await sendSignalistVerificationEmail({ email: user.email, name: user.name, url });
+            } catch {
+                console.error('Could not send account verification email.');
+            }
+        },
     },
     plugins: [nextCookies()],
 });

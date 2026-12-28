@@ -8,7 +8,15 @@ import WatchlistButton from '@/components/WatchlistButton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import EmptyState from '@/components/ui/empty-state';
-import { updateWatchlistNote } from '@/lib/actions/watchlist.actions';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { removeFromWatchlist, updateWatchlistNote } from '@/lib/actions/watchlist.actions';
 
 type WatchlistTableProps = {
     watchlist: Array<{ symbol: string; company: string; note: string; addedAt: string }>;
@@ -19,11 +27,8 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
     const [editingSymbol, setEditingSymbol] = useState<string | null>(null);
     const [draftNote, setDraftNote] = useState('');
     const [savingSymbol, setSavingSymbol] = useState<string | null>(null);
-
-    const removeItem = (symbol: string, isAdded: boolean) => {
-        if (isAdded) return;
-        setWatchlist((items) => items.filter((item) => item.symbol !== symbol));
-    };
+    const [pendingRemoval, setPendingRemoval] = useState<{ symbol: string; company: string } | null>(null);
+    const [isRemoving, setIsRemoving] = useState(false);
 
     const saveNote = async (symbol: string, note: string) => {
         setSavingSymbol(symbol);
@@ -43,6 +48,25 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
         }
     };
 
+    const confirmRemoval = async () => {
+        if (!pendingRemoval || isRemoving) return;
+        setIsRemoving(true);
+        try {
+            const result = await removeFromWatchlist(pendingRemoval.symbol);
+            if (!result.success) {
+                toast.error(result.error);
+                return;
+            }
+            setWatchlist((items) => items.filter((item) => item.symbol !== pendingRemoval.symbol));
+            toast.success(`${pendingRemoval.symbol} removed from your watchlist`);
+            setPendingRemoval(null);
+        } catch {
+            toast.error('The stock could not be removed. Please try again.');
+        } finally {
+            setIsRemoving(false);
+        }
+    };
+
     if (watchlist.length === 0) {
         return (
             <EmptyState
@@ -54,6 +78,7 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
     }
 
     return (
+        <>
         <div className="overflow-x-auto rounded-xl border border-white/10">
             <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="bg-white/5 text-gray-400">
@@ -114,7 +139,7 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
                                     isInWatchlist
                                     showTrashIcon
                                     type="icon"
-                                    onWatchlistChange={removeItem}
+                                    onRemoveRequest={() => setPendingRemoval({ symbol: item.symbol, company: item.company })}
                                 />
                             </td>
                         </tr>
@@ -122,6 +147,30 @@ const WatchlistTable = ({ watchlist: initialWatchlist }: WatchlistTableProps) =>
                 </tbody>
             </table>
         </div>
+        <Dialog
+            open={Boolean(pendingRemoval)}
+            onOpenChange={(open) => {
+                if (!open && !isRemoving) setPendingRemoval(null);
+            }}
+        >
+            <DialogContent className="border border-gray-700 bg-[#111a31] text-gray-200">
+                <DialogHeader>
+                    <DialogTitle>Remove {pendingRemoval?.symbol} from your watchlist?</DialogTitle>
+                    <DialogDescription>
+                        {pendingRemoval?.company} will be removed from your watchlist. You can add it again later.
+                    </DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                    <Button type="button" variant="outline" disabled={isRemoving} onClick={() => setPendingRemoval(null)}>
+                        Cancel
+                    </Button>
+                    <Button type="button" variant="destructive" disabled={isRemoving} onClick={() => void confirmRemoval()}>
+                        {isRemoving ? 'Removing…' : 'Remove stock'}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+        </>
     );
 };
 

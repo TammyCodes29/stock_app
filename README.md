@@ -16,7 +16,7 @@ Start the app with `npm run dev`, then open [http://localhost:3000](http://local
 
 ## Admin access and market features
 
-To enable the read-only operations dashboard, set `ADMIN_EMAILS` to one or more comma-separated account email addresses in `.env.local` or your hosting provider's secret settings, then restart/redeploy. Access is checked on the server for every dashboard request; unset/empty values disable admin access. The dashboard shows aggregate user/watchlist/alert counts and recent alert delivery status, not account emails or credentials.
+To enable the read-only operations dashboard, set `ADMIN_EMAILS` to one or more comma-separated account email addresses in `.env.local` or your hosting provider's secret settings, then restart/redeploy. Access requires a signed-in account whose email is verified and matches the allowlist; verification links are sent on signup, and the sign-in page can resend one. Unset/empty values disable admin access. The dashboard shows aggregate user/watchlist/alert counts and recent alert delivery status, not account emails or credentials.
 
 The earnings calendar and daily volume history use Finnhub's `/calendar/earnings` and `/stock/candle` endpoints. Volume alerts compare the latest daily candle with the previous 20 sessions and can send one email when the chosen multiple is reached. The stock news-sentiment card uses Finnhub's `/news-sentiment` endpoint; this is provider-calculated sentiment, not an AI recommendation, and may be unavailable on some Finnhub plans. Unavailable premium/provider data is shown as unavailable rather than replaced with invented values.
 

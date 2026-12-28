@@ -5,6 +5,8 @@ import {getAuth} from "@/lib/better-auth/auth";
 import {headers} from "next/headers";
 import {redirect} from "next/navigation";
 import { connection } from "next/server";
+import { Star } from 'lucide-react';
+import LoadingScreen from '@/components/ui/loading-screen';
 
 const AuthRedirect = async ({ children }: { children: React.ReactNode }) => {
     await connection();
@@ -32,7 +34,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
                 </Link>
 
                 <div className="pb-6 lg:pd-8 flex-1">
-                    <Suspense fallback={<div aria-busy="true" />}>
+                    <Suspense fallback={<LoadingScreen message="Checking your sign-in status…" className="min-h-72 w-full" />}>
                         <AuthRedirect>{children}</AuthRedirect>
                     </Suspense>
                 </div>
@@ -48,9 +50,9 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
                             <cite className="auth-testimonial-author">- Ethan R.</cite>
                             <p className="max-md:text-xs text-gray-500">Retail Investor</p>
                         </div>
-                        <div className="flex items-center gap-0.5">
+                        <div role="img" aria-label="5 out of 5 stars" className="flex items-center gap-0.5">
                             {[1, 2, 3, 4, 5].map((star) => (
-                                <Image src="/assets/icons/star.svg" alt="Star" key={star} width={20} height={20} className="w-5 h-5" />
+                                <Star aria-hidden="true" key={star} className="size-5 fill-yellow-400 text-yellow-400" />
                             ))}
                         </div>
                     </div>

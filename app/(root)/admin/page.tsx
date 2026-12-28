@@ -63,7 +63,7 @@ const AdminContent = async () => {
                     </div>
                 )}
             </SectionCard>
-            <p className="text-xs text-gray-500">Access is controlled by the server-side ADMIN_EMAILS allowlist. This page does not expose account emails or credentials.</p>
+            <p className="text-xs text-gray-500">Access requires a verified account on the server-side ADMIN_EMAILS allowlist. This page does not expose account emails or credentials.</p>
         </section>
     );
 };

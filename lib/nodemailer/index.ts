@@ -22,6 +22,19 @@ export const transporter = nodemailer.createTransport({
     },
 })
 
+export const sendVerificationEmail = async ({ email, name, url }: { email: string; name: string; url: string }) => {
+    const safeName = escapeHtml(name);
+    const safeUrl = escapeHtml(url);
+
+    await transporter.sendMail({
+        from: `"Signalist" <${process.env.NODEMAILER_EMAIL}>`,
+        to: email,
+        subject: 'Verify your Signalist email address',
+        text: `Hi ${name}, verify your email address to confirm that you own this account: ${url}`,
+        html: `<html><body style="background:#090d16;color:#e5e7eb;font-family:Arial,sans-serif;padding:32px"><main style="max-width:560px;margin:auto;background:#141b2d;border:1px solid #30394c;border-radius:12px;padding:28px"><p style="color:#FDD458;font-weight:700">SIGNALIST</p><h1 style="color:#fff">Verify your email</h1><p>Hi ${safeName}, confirm that you own this email address to complete verification for your Signalist account.</p><p style="margin:28px 0"><a href="${safeUrl}" style="display:inline-block;background:#FDD458;color:#111827;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:700">Verify email</a></p><p style="color:#9ca3af;font-size:13px">If you did not create this account, you can ignore this message.</p></main></body></html>`,
+    });
+};
+
 export const sendWelcomeEmail = async ({ email, name,intro }: WelcomeEmailData) =>{
     const htmlTemplate = withConfiguredAppUrl(
         replaceTemplateToken(
