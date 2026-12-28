@@ -1,5 +1,5 @@
 import Header from "@/components/Header";
-import {auth} from "@/lib/better-auth/auth";
+import {getAuth} from "@/lib/better-auth/auth";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import {headers} from "next/headers";
@@ -10,6 +10,7 @@ export const instant = false;
 
 const AuthenticatedContent = async ({ children }: { children: React.ReactNode }) => {
     await connection();
+    const auth = await getAuth();
     const session = await auth.api.getSession({ headers: await headers() });
 
     if(!session?.user) redirect('/sign-in');

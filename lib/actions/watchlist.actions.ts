@@ -1,12 +1,13 @@
 'use server';
 
-import { auth } from '@/lib/better-auth/auth';
+import { getAuth } from '@/lib/better-auth/auth';
 import { connectToDatabase } from '@/database/mongoose';
 import { Watchlist } from '@/database/models/watchlist.model';
 import { headers } from 'next/headers';
 import { validateWatchlistInput, validateWatchlistNote, withUserScope } from '@/lib/actions/validation';
 
 const getCurrentUserId = async () => {
+    const auth = await getAuth();
     const session = await auth.api.getSession({ headers: await headers() });
     return session?.user?.id ?? null;
 };

@@ -4,11 +4,12 @@ import { Types } from 'mongoose';
 import { headers } from 'next/headers';
 import { connectToDatabase } from '@/database/mongoose';
 import { StockVolumeAlertModel } from '@/database/models/volume-alert.model';
-import { auth } from '@/lib/better-auth/auth';
+import { getAuth } from '@/lib/better-auth/auth';
 import { validateVolumeAlertInput, withUserScope } from '@/lib/actions/validation';
 import { isAlertDeliveryLocked } from '@/lib/inngest/price-alerts';
 
 const getCurrentUser = async () => {
+    const auth = await getAuth();
     const session = await auth.api.getSession({ headers: await headers() });
     return session?.user ?? null;
 };
