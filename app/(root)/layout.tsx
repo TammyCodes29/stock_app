@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import {headers} from "next/headers";
 import {redirect} from "next/navigation";
-import { isAdminEmail } from '@/lib/admin';
+import LoadingScreen from '@/components/ui/loading-screen';
 
 export const instant = false;
 
@@ -24,7 +24,7 @@ const AuthenticatedContent = async ({ children }: { children: React.ReactNode })
 
     return (
         <main className="min-h-screen text-gray-400">
-            <Header user={user} isAdmin={isAdminEmail(user.email)} />
+            <Header user={user} />
 
             <div className="container py-10">
                 {children}
@@ -34,7 +34,7 @@ const AuthenticatedContent = async ({ children }: { children: React.ReactNode })
 }
 
 const Layout = ({ children }: { children: React.ReactNode }) => (
-    <Suspense fallback={<main className="min-h-screen p-8 text-gray-400" aria-busy="true">Loading your account…</main>}>
+    <Suspense fallback={<LoadingScreen message="Checking your account…" />}>
         <AuthenticatedContent>{children}</AuthenticatedContent>
     </Suspense>
 );

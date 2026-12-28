@@ -13,6 +13,7 @@ const WatchlistButton = ({
     showTrashIcon = false,
     type = 'button',
     onWatchlistChange,
+    onRemoveRequest,
 }: WatchlistButtonProps) => {
     const [previousMembership, setPreviousMembership] = useState(isInWatchlist);
     const [isAdded, setIsAdded] = useState(isInWatchlist);
@@ -24,6 +25,11 @@ const WatchlistButton = ({
     }
 
     const handleClick = () => {
+        if (isAdded && onRemoveRequest) {
+            onRemoveRequest(symbol);
+            return;
+        }
+
         startTransition(async () => {
             try {
                 const result = isAdded

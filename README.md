@@ -14,9 +14,7 @@ Required integrations: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `
 
 Start the app with `npm run dev`, then open [http://localhost:3000](http://localhost:3000). Signed-in users can view market widgets, search stocks, inspect company data, news and provider-calculated sentiment, manage a personal watchlist and notes, create price and volume-spike alerts, view a 30-day earnings calendar, and receive scheduled market-news email summaries.
 
-## Admin access and market features
-
-To enable the read-only operations dashboard, set `ADMIN_EMAILS` to one or more comma-separated account email addresses in `.env.local` or your hosting provider's secret settings, then restart/redeploy. Access is checked on the server for every dashboard request; unset/empty values disable admin access. The dashboard shows aggregate user/watchlist/alert counts and recent alert delivery status, not account emails or credentials.
+## Market features
 
 The earnings calendar and daily volume history use Finnhub's `/calendar/earnings` and `/stock/candle` endpoints. Volume alerts compare the latest daily candle with the previous 20 sessions and can send one email when the chosen multiple is reached. The stock news-sentiment card uses Finnhub's `/news-sentiment` endpoint; this is provider-calculated sentiment, not an AI recommendation, and may be unavailable on some Finnhub plans. Unavailable premium/provider data is shown as unavailable rather than replaced with invented values.
 
@@ -42,7 +40,11 @@ The daily market-news email is scheduled for 12:00 UTC. Active price and volume 
 
 Price and volume alerts are atomically claimed and moved through `pending`, `claimed`, `sending`, `sent`, and `failed`; deletion is refused while delivery is claimed or sending. This prevents overlapping runs and most retries from resending an alert. SMTP and MongoDB cannot provide a shared exactly-once transaction: if the process stops after SMTP accepts a message but before the final database status update, the alert remains in `sending` and is intentionally not auto-retried to avoid a duplicate. Review that state before any manual recovery.
 
-Run the deterministic unit tests with `npm test`. They cover price/volume threshold rules, action-input validation and user scoping, admin allowlist checks, Finnhub response parsing and mocked retries/failures, email escaping/template replacement, stable date ranges, and independent bounded concurrency. They do not contact Finnhub, MongoDB, OpenRouter, Inngest Cloud, or SMTP.
+## WakaTime for external edits
+
+The WebStorm project watcher in `.idea/watcherTasks.xml` runs `scripts/wakatime-write.ps1` on external file writes, including Junie edits. It uses the installed WakaTime CLI and its existing local configuration (or `WAKATIME_CLI_LOCATION`); no API key is stored in this repository. The helper excludes environment/secrets files, IDE metadata, dependencies, and generated output. It tracks qualifying external writes generally—not only Junie writes—so Git operations may also produce heartbeats. In WebStorm, check **Settings → Tools → File Watchers** and ensure **WakaTime external writes** is enabled with **Trigger the watcher on external changes** enabled; reopen the project if the watcher does not appear.
+
+Run the deterministic unit tests with `npm test`. They cover price/volume threshold rules, action-input validation and user scoping, Finnhub response parsing and mocked retries/failures, email escaping/template replacement, stable date ranges, and independent bounded concurrency. They do not contact Finnhub, MongoDB, OpenRouter, Inngest Cloud, or SMTP.
 
 Run the browser smoke tests with `npm run playwright:install` once to install Chromium, then `npm run test:smoke`. Playwright checks the sign-in/sign-up pages, the signed-out watchlist redirect, and the Inngest route without submitting a form, creating an account, or sending an event. It reuses a local server on `http://localhost:3000` when available, otherwise starts Next.js there. The auth page checks use the app's normal Better Auth session lookup, so `.env.local` must contain a working `MONGODB_URI` and MongoDB must be reachable. Use `npm run test:smoke:headed` to watch the browser; set `PLAYWRIGHT_BASE_URL` to test a server on another URL instead of starting one. If Google Chrome is installed, PowerShell can use it instead of Playwright's downloaded Chromium with `$env:PLAYWRIGHT_CHANNEL='chrome'; npm run test:smoke`.
 

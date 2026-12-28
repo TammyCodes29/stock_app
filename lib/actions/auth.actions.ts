@@ -42,14 +42,36 @@ export const signUpWithEmail = async ({email, password, fullName, country, inves
 export const signInWithEmail = async ({ email, password }: SignInFormData) => {
     try {
         const auth = await getAuth();
-        const response = await auth.api.signInEmail({ body: { email, password } })
+        const response = await auth.api.signInEmail({ body: { email, password } });
 
-        return { success: true, data: response }
-    } catch (e) {
-        console.log('Sign in failed', e)
-        return { success: false, error: 'Sign in failed' }
+        return { success: true, data: response };
+    } catch {
+        return {
+            success: false,
+            error: 'We could not sign you in. Check your email and password. If you have not created an account, sign up.',
+        };
     }
-}
+};
+
+export const resendVerificationEmail = async (email: string): Promise<
+    { success: true } | { success: false; error: string }
+> => {
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return { success: false, error: 'Enter a valid email address first.' };
+    }
+
+    try {
+        const auth = await getAuth();
+        const appUrl = process.env.BETTER_AUTH_URL ?? 'http://localhost:3000';
+        const callbackURL = new URL('/sign-in?verified=true', appUrl).toString();
+        await auth.api.sendVerificationEmail({ body: { email: normalizedEmail, callbackURL } });
+    } catch {
+        // Keep the response indistinguishable for registered and unregistered addresses.
+    }
+
+    return { success: true };
+};
 
 export const signOut = async() =>{
     try {

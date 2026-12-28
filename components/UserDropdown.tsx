@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
 import {
     DropdownMenu,
     DropdownMenuContent, DropdownMenuGroup,
@@ -26,12 +26,13 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 
-const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean }) => {
+const UserDropdown = ({ user }: { user: User }) => {
     const router= useRouter();
     const [avatarImage, setAvatarImage] = useState(user.image ?? null);
-    const [avatarUrl, setAvatarUrl] = useState(user.image ?? '');
+    const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
     const [isAvatarDialogOpen, setIsAvatarDialogOpen] = useState(false);
     const [isSavingAvatar, setIsSavingAvatar] = useState(false);
+    const [isReadingAvatar, setIsReadingAvatar] = useState(false);
     const [avatarError, setAvatarError] = useState('');
 
     const handleSignOut = async () => {
@@ -39,19 +40,19 @@ const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean
         router.push("/sign-in");
     }
 
-    const handleAvatarSave = async (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
+    const saveAvatar = async (image: string | null) => {
         setIsSavingAvatar(true);
         setAvatarError('');
 
         try {
-            const result = await updateAvatarImage(avatarUrl);
+            const result = await updateAvatarImage(image);
             if (!result.success) {
                 setAvatarError(result.error);
                 return;
             }
 
             setAvatarImage(result.image);
+            setSelectedAvatar(null);
             setIsAvatarDialogOpen(false);
             router.refresh();
         } catch {
@@ -61,8 +62,50 @@ const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean
         }
     }
 
+    const handleAvatarSave = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        if (!selectedAvatar) {
+            setAvatarError('Choose an image from your device before saving.');
+            return;
+        }
+        await saveAvatar(selectedAvatar);
+    }
+
+    const handleAvatarFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = '';
+        if (!file) return;
+
+        setAvatarError('');
+        setSelectedAvatar(null);
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+            setAvatarError('Choose a PNG, JPEG, or WebP image.');
+            return;
+        }
+        if (file.size > 512 * 1024) {
+            setAvatarError('Choose an image smaller than 512 KB.');
+            return;
+        }
+
+        setIsReadingAvatar(true);
+        const reader = new FileReader();
+        reader.onload = () => {
+            if (typeof reader.result !== 'string') {
+                setAvatarError('This image could not be read. Choose another file.');
+            } else {
+                setSelectedAvatar(reader.result);
+            }
+            setIsReadingAvatar(false);
+        };
+        reader.onerror = () => {
+            setAvatarError('This image could not be read. Choose another file.');
+            setIsReadingAvatar(false);
+        };
+        reader.readAsDataURL(file);
+    }
+
     const openAvatarDialog = () => {
-        setAvatarUrl(avatarImage ?? '');
+        setSelectedAvatar(null);
         setAvatarError('');
         setIsAvatarDialogOpen(true);
     }
@@ -127,7 +170,7 @@ const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean
                             Logout
                         </DropdownMenuItem>
                         <nav className="sm:hidden">
-                            <NavItems isAdmin={isAdmin}/>
+                            <NavItems />
                         </nav>
                     </DropdownMenuGroup>
                 </DropdownMenuContent>
@@ -139,24 +182,29 @@ const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean
                         <DialogHeader>
                             <DialogTitle>Change profile photo</DialogTitle>
                             <DialogDescription>
-                                Add a secure image URL for your avatar. You can also remove your current photo.
+                                Choose a PNG, JPEG, or WebP photo from your device. Images must be 512 KB or smaller.
                             </DialogDescription>
                         </DialogHeader>
                         <div className="space-y-2">
-                            <label htmlFor="avatar-url" className="text-sm font-medium text-gray-200">
-                                Image URL
+                            <label htmlFor="avatar-file" className="text-sm font-medium text-gray-200">
+                                Photo from your device
                             </label>
                             <Input
-                                id="avatar-url"
-                                type="url"
-                                inputMode="url"
-                                autoComplete="url"
-                                placeholder="https://example.com/your-photo.jpg"
-                                value={avatarUrl}
-                                onChange={(event) => setAvatarUrl(event.target.value)}
-                                maxLength={2048}
+                                id="avatar-file"
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                onChange={handleAvatarFileChange}
+                                disabled={isSavingAvatar || isReadingAvatar}
                                 aria-invalid={Boolean(avatarError)}
+                                className="file:mr-3 file:rounded-md file:border-0 file:bg-yellow-400 file:px-3 file:py-1 file:text-sm file:font-semibold file:text-gray-950"
                             />
+                            {(selectedAvatar || avatarImage) && (
+                                <Avatar className="mt-3 size-14">
+                                    <AvatarImage src={selectedAvatar ?? avatarImage ?? undefined} alt={`${user.name}'s profile photo`} />
+                                    <AvatarFallback className="bg-yellow-500 text-yellow-900 font-bold">{avatarFallback}</AvatarFallback>
+                                </Avatar>
+                            )}
+                            {isReadingAvatar && <p className="text-sm text-gray-400">Preparing photo…</p>}
                             {avatarError && <p role="alert" className="text-sm text-red-400">{avatarError}</p>}
                         </div>
                         <DialogFooter>
@@ -164,13 +212,13 @@ const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    disabled={isSavingAvatar}
-                                    onClick={() => setAvatarUrl('')}
+                                    disabled={isSavingAvatar || isReadingAvatar}
+                                    onClick={() => void saveAvatar(null)}
                                 >
                                     Remove photo
                                 </Button>
                             )}
-                            <Button type="submit" disabled={isSavingAvatar}>
+                            <Button type="submit" disabled={isSavingAvatar || isReadingAvatar || !selectedAvatar}>
                                 {isSavingAvatar ? 'Saving…' : 'Save photo'}
                             </Button>
                         </DialogFooter>
