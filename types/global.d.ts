@@ -65,6 +65,7 @@ declare global {
         id: string;
         name: string;
         email: string;
+        image?: string | null;
     };
 
     type Stock = {
@@ -93,6 +94,9 @@ declare global {
     type StockDetailsPageProps = {
         params: Promise<{
             symbol: string;
+        }>;
+        searchParams: Promise<{
+            from?: string | string[];
         }>;
     };
 
@@ -207,6 +211,7 @@ declare global {
         alertType: 'upper' | 'lower';
         threshold: number;
         active: boolean;
+        deliveryStatus?: 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
         createdAt: string;
         triggeredAt: string | null;
         triggeredPrice: number | null;

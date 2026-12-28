@@ -12,7 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { createPriceAlert, deletePriceAlert, getPriceAlerts } from '@/lib/actions/alert.actions';
+import { createPriceAlert, deletePriceAlert } from '@/lib/actions/alert.actions';
 import { formatPrice } from '@/lib/utils';
 
 type StockAlertManagerProps = {
@@ -28,35 +28,46 @@ const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManager
     const [threshold, setThreshold] = useState('');
     const [alertName, setAlertName] = useState('');
     const [isSaving, setIsSaving] = useState(false);
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setIsSaving(true);
         try {
             const result = await createPriceAlert({ symbol, company, alertName, alertType, threshold });
-            if (!result.success) {
-                toast.error(result.error);
+            if (!result.success || !('alert' in result) || !result.alert) {
+                toast.error('error' in result ? result.error : 'The price alert was not returned after saving.');
                 return;
             }
 
-            setAlerts(await getPriceAlerts(symbol));
+            const createdAlert = result.alert;
+            setAlerts((current) => [createdAlert, ...current]);
             setThreshold('');
             setAlertName('');
             setIsOpen(false);
             toast.success('Price alert created');
+        } catch {
+            toast.error('The price alert could not be saved. Please try again.');
         } finally {
             setIsSaving(false);
         }
     };
 
     const handleDelete = async (alertId: string) => {
-        const result = await deletePriceAlert(alertId);
-        if (!result.success) {
-            toast.error(result.error);
-            return;
+        setDeletingId(alertId);
+        try {
+            const result = await deletePriceAlert(alertId);
+            if (!result.success) {
+                toast.error(result.error);
+                return;
+            }
+            setAlerts((current) => current.filter((alert) => alert.id !== alertId));
+            toast.success('Price alert deleted');
+        } catch {
+            toast.error('The price alert could not be deleted. Please try again.');
+        } finally {
+            setDeletingId(null);
         }
-        setAlerts((current) => current.filter((alert) => alert.id !== alertId));
-        toast.success('Price alert deleted');
     };
 
     return (
@@ -81,7 +92,13 @@ const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManager
                                 <p className="font-medium text-gray-100">{alert.alertName}</p>
                                 <p className="mt-1 text-sm text-gray-400">
                                     Price {alert.alertType === 'upper' ? '≥' : '≤'} {formatPrice(alert.threshold)}
-                                    {' · '}{alert.active ? 'Active' : 'Triggered'}
+                                    {' · '}{alert.active ? 'Active' : alert.deliveryStatus === 'failed'
+                                        ? 'Triggered · Email failed; not automatically retried'
+                                        : alert.deliveryStatus === 'sent'
+                                            ? 'Triggered · Email sent'
+                                            : alert.deliveryStatus === 'sending' || alert.deliveryStatus === 'claimed'
+                                                ? 'Triggered · Email delivery in progress'
+                                                : 'Triggered'}
                                 </p>
                             </div>
                             <Button
@@ -89,6 +106,7 @@ const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManager
                                 variant="ghost"
                                 size="icon"
                                 aria-label={`Delete ${alert.alertName}`}
+                                disabled={deletingId === alert.id || alert.deliveryStatus === 'claimed' || alert.deliveryStatus === 'sending'}
                                 onClick={() => void handleDelete(alert.id)}
                                 className="text-gray-400 hover:text-red-400"
                             >

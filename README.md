@@ -4,16 +4,21 @@ Signalist is a stock-market dashboard built with Next.js, Better Auth, MongoDB, 
 
 ## Getting Started
 
-Install dependencies, then copy the environment template and fill in the values locally:
+Install dependencies, then create a `.env.local` file in the project root and fill in the required values locally. The `.env.example` file is intentionally not present; do not commit real credentials.
 
 ```powershell
 npm install
-Copy-Item .env.example .env.local
 ```
 
-Required integrations: a MongoDB connection string, Better Auth secret and base URL, a Finnhub API key, an OpenRouter API key, and Gmail SMTP credentials (Google App Password). Keep real credentials in `.env.local` or your hosting provider’s secret settings; never commit them. For the requested sender address to be accepted, configure it as a verified Gmail sending alias or use its actual mail provider.
+Required integrations: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `FINNHUB_API_KEY`, an `OPENROUTER_API_KEY` for AI email generation, and Gmail SMTP credentials (`NODEMAILER_EMAIL`, `NODEMAILER_PASSWORD`). Finnhub requests run on the server and read only `FINNHUB_API_KEY`; do not use a `NEXT_PUBLIC_` prefix. If your local key is currently named `NEXT_PUBLIC_FINNHUB_API_KEY`, rename just the variable to `FINNHUB_API_KEY` in `.env.local` and restart the app. If a Finnhub key was previously exposed in a client bundle or shared, rotate it. Keep real credentials in `.env.local` or your hosting provider’s secret settings; never commit them. For the requested sender address to be accepted, configure it as a verified Gmail sending alias or use its actual mail provider.
 
-Start the app with `npm run dev`, then open [http://localhost:3000](http://localhost:3000). Signed-in users can view market widgets, search stocks, inspect company data and news, manage a personal watchlist and notes, create price alerts, and receive scheduled market-news email summaries.
+Start the app with `npm run dev`, then open [http://localhost:3000](http://localhost:3000). Signed-in users can view market widgets, search stocks, inspect company data, news and provider-calculated sentiment, manage a personal watchlist and notes, create price and volume-spike alerts, view a 30-day earnings calendar, and receive scheduled market-news email summaries.
+
+## Admin access and market features
+
+To enable the read-only operations dashboard, set `ADMIN_EMAILS` to one or more comma-separated account email addresses in `.env.local` or your hosting provider's secret settings, then restart/redeploy. Access is checked on the server for every dashboard request; unset/empty values disable admin access. The dashboard shows aggregate user/watchlist/alert counts and recent alert delivery status, not account emails or credentials.
+
+The earnings calendar and daily volume history use Finnhub's `/calendar/earnings` and `/stock/candle` endpoints. Volume alerts compare the latest daily candle with the previous 20 sessions and can send one email when the chosen multiple is reached. The stock news-sentiment card uses Finnhub's `/news-sentiment` endpoint; this is provider-calculated sentiment, not an AI recommendation, and may be unavailable on some Finnhub plans. Unavailable premium/provider data is shown as unavailable rather than replaced with invented values.
 
 ## Inngest local development
 
@@ -33,7 +38,13 @@ npm run inngest:dev
 
 Open [http://localhost:8288](http://localhost:8288). The Dev Server should discover the `signalist` app and its `sign-up-email`, `daily-news-summary`, and `check-price-alerts` functions. If discovery does not find the app, provide the actual Next.js port explicitly, for example: `npm run inngest:dev -- -u http://localhost:3001/api/inngest`.
 
-The daily market-news email is scheduled for 12:00 UTC. Active price alerts are checked every 15 minutes; each alert sends once after its upper or lower threshold is reached, then becomes inactive. Leave both the Next.js app and Inngest Dev Server running while testing locally. The configured SMTP account must be able to send messages, and the Finnhub key must have access to quote and news endpoints.
+The daily market-news email is scheduled for 12:00 UTC. Active price and volume alerts are checked every 15 minutes by default; set `PRICE_ALERT_CHECK_CRON` to a valid Inngest cron expression to change the schedule. Scheduled price checks bypass the normal short quote cache, and independent symbols/recipients are processed with bounded concurrency so a single provider or SMTP failure does not stop the rest of the batch. Leave both the Next.js app and Inngest Dev Server running while testing locally. The configured SMTP account must be able to send messages, and the Finnhub key must have access to the relevant endpoints.
+
+Price and volume alerts are atomically claimed and moved through `pending`, `claimed`, `sending`, `sent`, and `failed`; deletion is refused while delivery is claimed or sending. This prevents overlapping runs and most retries from resending an alert. SMTP and MongoDB cannot provide a shared exactly-once transaction: if the process stops after SMTP accepts a message but before the final database status update, the alert remains in `sending` and is intentionally not auto-retried to avoid a duplicate. Review that state before any manual recovery.
+
+Run the deterministic unit tests with `npm test`. They cover price/volume threshold rules, action-input validation and user scoping, admin allowlist checks, Finnhub response parsing and mocked retries/failures, email escaping/template replacement, stable date ranges, and independent bounded concurrency. They do not contact Finnhub, MongoDB, OpenRouter, Inngest Cloud, or SMTP.
+
+Run the browser smoke tests with `npm run playwright:install` once to install Chromium, then `npm run test:smoke`. Playwright checks the sign-in/sign-up pages, the signed-out watchlist redirect, and the Inngest route without submitting a form, creating an account, or sending an event. It reuses a local server on `http://localhost:3000` when available, otherwise starts Next.js there. The auth page checks use the app's normal Better Auth session lookup, so `.env.local` must contain a working `MONGODB_URI` and MongoDB must be reachable. Use `npm run test:smoke:headed` to watch the browser; set `PLAYWRIGHT_BASE_URL` to test a server on another URL instead of starting one. If Google Chrome is installed, PowerShell can use it instead of Playwright's downloaded Chromium with `$env:PLAYWRIGHT_CHANNEL='chrome'; npm run test:smoke`.
 
 Use `npm run inngest:dev` rather than a bare `npx inngest-cli@latest dev`; the project command uses the pinned local CLI and avoids stale shared `npx` caches. For a one-off `npx` run with npm 12, explicitly allow the CLI's install script with `--allow-scripts=inngest-cli --ignore-scripts=false`. If a previous `npx` install skipped that script, its cached copy may still be incomplete; use a fresh npm cache or the project command.
 

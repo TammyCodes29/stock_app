@@ -14,8 +14,14 @@ const WatchlistButton = ({
     type = 'button',
     onWatchlistChange,
 }: WatchlistButtonProps) => {
+    const [previousMembership, setPreviousMembership] = useState(isInWatchlist);
     const [isAdded, setIsAdded] = useState(isInWatchlist);
     const [isPending, startTransition] = useTransition();
+
+    if (isInWatchlist !== previousMembership) {
+        setPreviousMembership(isInWatchlist);
+        setIsAdded(isInWatchlist);
+    }
 
     const handleClick = () => {
         startTransition(async () => {

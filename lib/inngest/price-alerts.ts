@@ -1,4 +1,11 @@
 export type PriceAlertDirection = 'upper' | 'lower';
+export type PriceAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
+
+export const isPriceAlertDeliveryClaimable = (status: PriceAlertDeliveryStatus | null | undefined) =>
+    status == null || status === 'pending';
+
+export const isAlertDeliveryLocked = (status: PriceAlertDeliveryStatus | null | undefined) =>
+    status === 'claimed' || status === 'sending';
 
 export const isPriceAlertTriggered = (
     direction: PriceAlertDirection,
