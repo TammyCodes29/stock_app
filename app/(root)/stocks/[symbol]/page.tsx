@@ -9,6 +9,7 @@ import { getPriceAlerts } from '@/lib/actions/alert.actions';
 import { getVolumeAlerts } from '@/lib/actions/volume-alert.actions';
 import TradingViewWidget from '@/components/TradingViewWidget';
 import WatchlistButton from '@/components/WatchlistButton';
+import CopyTickerButton from '@/components/CopyTickerButton';
 import StockAlertManager from '@/components/StockAlertManager';
 import VolumeAlertManager from '@/components/VolumeAlertManager';
 import StockNewsSentiment from '@/components/StockNewsSentiment';
@@ -52,7 +53,12 @@ const StockDetailsContent = async ({ params, searchParams }: StockDetailsPagePro
                 eyebrow={symbol}
                 title={company}
                 description={[details.profile?.exchange, details.profile?.country, details.profile?.currency].filter(Boolean).join(' · ') || 'Company information'}
-                action={<WatchlistButton key={`${symbol}-${watchlistSymbols.includes(symbol)}`} symbol={symbol} company={company} isInWatchlist={watchlistSymbols.includes(symbol)} />}
+                action={
+                    <div className="flex flex-wrap gap-2">
+                        <CopyTickerButton key={symbol} symbol={symbol} />
+                        <WatchlistButton key={`${symbol}-${watchlistSymbols.includes(symbol)}`} symbol={symbol} company={company} isInWatchlist={watchlistSymbols.includes(symbol)} />
+                    </div>
+                }
             />
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

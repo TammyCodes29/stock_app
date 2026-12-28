@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import {useForm} from "react-hook-form";
 import {Button} from "@/components/ui/button";
 import InputField from "@/components/forms/InputField";
@@ -9,11 +10,13 @@ import {INVESTMENT_GOALS, PREFERRED_INDUSTRIES, RISK_TOLERANCE_OPTIONS} from "@/
 import {CountrySelectField} from "@/components/forms/CountrySelectField";
 import FooterLink from "@/components/forms/FooterLink";
 import {useRouter} from "next/navigation";
-import {signUpWithEmail} from "@/lib/actions/auth.actions";
+import {resendVerificationEmail, signUpWithEmail} from "@/lib/actions/auth.actions";
 import {toast} from "sonner";
 
 const SignUp = () => {
     const router = useRouter()
+    const [verificationEmail, setVerificationEmail] = useState<string | null>(null);
+    const [isResendingVerification, setIsResendingVerification] = useState(false);
     const {
         register,
         handleSubmit,
@@ -46,10 +49,10 @@ const SignUp = () => {
                 });
             }
 
+            setVerificationEmail(data.email.trim());
             toast.success('Account created', {
-                description: 'Check your inbox for a verification link. If it does not arrive, use the resend option on the sign-in page.',
+                description: 'Check your inbox for the verification email. You can request another one here if needed.',
             });
-            router.push('/');
         } catch (e) {
             console.error('Sign up failed', e);
             toast.error('Sign up failed', {
@@ -63,6 +66,59 @@ const SignUp = () => {
             description: 'Complete the required fields and enter a valid email address before continuing.',
         });
     };
+
+    const handleResendVerification = async () => {
+        if (!verificationEmail || isResendingVerification) return;
+
+        setIsResendingVerification(true);
+        try {
+            const result = await resendVerificationEmail(verificationEmail);
+            if (!result.success) {
+                toast.error('Could not request a verification email', { description: result.error });
+                return;
+            }
+            toast.success('Verification request submitted', {
+                description: 'If email delivery is available, a fresh link should arrive shortly. Check your spam folder too.',
+            });
+        } catch {
+            toast.error('Could not request a verification email', {
+                description: 'Please try again in a moment.',
+            });
+        } finally {
+            setIsResendingVerification(false);
+        }
+    };
+
+    if (verificationEmail) {
+        return (
+            <section aria-live="polite" className="space-y-6">
+                <div className="space-y-3">
+                    <h1 className="form-title mb-0">Check your email</h1>
+                    <p className="text-gray-300">
+                        We started sending a verification link to <span className="font-semibold text-white">{verificationEmail}</span>.
+                        Open it to confirm that you own this email address.
+                    </p>
+                    <p className="text-sm text-gray-400">
+                        You can continue using your account before verification.
+                    </p>
+                </div>
+
+                <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isResendingVerification}
+                    onClick={() => void handleResendVerification()}
+                    className="w-full"
+                >
+                    {isResendingVerification ? 'Sending verification email…' : 'Resend verification email'}
+                </Button>
+
+                <Button type="button" className="yellow-btn w-full" onClick={() => router.push('/')}>
+                    Continue to Signalist
+                </Button>
+            </section>
+        );
+    }
 
     return (
         <>

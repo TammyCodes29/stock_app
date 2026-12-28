@@ -26,7 +26,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 
-const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean }) => {
+const UserDropdown = ({ user }: { user: User }) => {
     const router= useRouter();
     const [avatarImage, setAvatarImage] = useState(user.image ?? null);
     const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
@@ -170,7 +170,7 @@ const UserDropdown = ({ user, isAdmin = false }: { user: User; isAdmin?: boolean
                             Logout
                         </DropdownMenuItem>
                         <nav className="sm:hidden">
-                            <NavItems isAdmin={isAdmin}/>
+                            <NavItems />
                         </nav>
                     </DropdownMenuGroup>
                 </DropdownMenuContent>
