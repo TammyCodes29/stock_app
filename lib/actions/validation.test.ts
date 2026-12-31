@@ -42,5 +42,7 @@ test('volume alert validation requires a supported stock symbol and multiplier',
         value: { symbol: 'AAPL', company: 'Apple Inc.', thresholdMultiplier: 2.5 },
     });
     assert.equal(validateVolumeAlertInput({ symbol: 'AAPL', company: 'Apple', thresholdMultiplier: '1' }).success, false);
+    assert.equal(validateVolumeAlertInput({ symbol: 'AAPL', company: 'Apple', thresholdMultiplier: '1.005' }).success, false);
+    assert.equal(validateVolumeAlertInput({ symbol: 'AAPL', company: 'Apple', thresholdMultiplier: '1.01' }).success, true);
     assert.equal(validateVolumeAlertInput({ symbol: 'AAPL', company: 'Apple', thresholdMultiplier: '101' }).success, false);
 });

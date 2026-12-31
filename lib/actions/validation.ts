@@ -81,8 +81,8 @@ export function validateVolumeAlertInput(data: unknown): ValidationResult<Volume
     if (!company || company.length > 150) {
         return { success: false, error: 'Enter a valid company name.' };
     }
-    if (!Number.isFinite(thresholdMultiplier) || thresholdMultiplier <= 1 || thresholdMultiplier > 100) {
-        return { success: false, error: 'Choose a volume multiplier greater than 1 and no more than 100.' };
+    if (!Number.isFinite(thresholdMultiplier) || thresholdMultiplier < 1.01 || thresholdMultiplier > 100) {
+        return { success: false, error: 'Choose a volume multiplier from 1.01 to 100.' };
     }
     return { success: true, value: { symbol, company, thresholdMultiplier } };
 }

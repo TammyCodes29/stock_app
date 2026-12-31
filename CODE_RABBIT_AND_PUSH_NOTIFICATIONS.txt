@@ -1,0 +1,163 @@
+Signalist — CodeRabbit fixes and push-notification handoff
+Updated: December 30, 2026
+
+This document records the concrete engineering decisions, the problems they address, and every file created or changed for this work. It explains the design rationale; it is not a transcript of private internal reasoning.
+
+1. What changed and why
+
+EMAIL VERIFICATION
+
+Problem: Better Auth could generate signup/verification links, but the application did not expose the HTTP handler required to receive the link and complete verification. The success feedback could also be lost if the verification redirect immediately navigated away from the sign-in page.
+
+Decision: Keep verification inside Better Auth, expose its Next.js route handler, and redirect both signup and resend links to a dedicated confirmation page. This uses Better Auth's existing verification/email callback instead of creating another Inngest workflow; verification is part of authentication, while Inngest continues to handle background welcome email.
+
+Files:
+- app/api/auth/[...all]/route.ts — obtains the request-time Better Auth instance and delegates GET/POST/PATCH/PUT/DELETE to Better Auth's Next.js handler.
+- lib/actions/auth.actions.ts — supplies the verification-complete callback URL when signing up or resending verification.
+- app/verification-complete/page.tsx — shows durable confirmation after the email link succeeds, rather than relying on a toast that might be skipped by a redirect.
+
+AVATAR AND SMALL UI FIXES
+
+Problem: An avatar FileReader could finish after the dialog closed and restore a selection that the user had abandoned. WebP checks were based on decoded text, and the Copy Ticker button could leave multiple confirmation timers running. The password visibility button inherited the shared pressed-state translate that moved it off its centered position.
+
+Decision: Cancel and invalidate an in-flight FileReader whenever the dialog closes or a new file is selected; compare WebP header bytes directly; own one reset timer and clear it on replacement/unmount; keep the password button's pressed transform at zero.
+
+Files:
+- components/UserDropdown.tsx — cancels stale avatar reads, exposes notification settings, and removes/unsubscribes the current device's push subscription during sign-out.
+- lib/actions/profile-validation.ts — compares WebP RIFF/WEBP signatures as bytes.
+- lib/actions/profile-validation.test.ts — covers valid and mismatched WebP signatures.
+- components/CopyTickerButton.tsx — replaces an earlier copied-state timer and clears it on unmount.
+- components/forms/PasswordField.tsx — prevents the shared pressed animation from overriding the eye button's centered position.
+
+MARKET DATA AND ALERT REVIEW FINDINGS
+
+Problem: Missing sentiment shares were shown as real zeroes; some stock-detail provider failures had no useful partial-data notice; display IDs could collide after adding an array index; volume validation accepted 1.005 even though the database model required at least 1.01; old alert records could be mislabeled pending; and a claim/send interruption could leave alerts locked indefinitely.
+
+Decision: Represent missing data as unavailable, show only the provider sections that actually failed, compose news keys from scope/provider ID/timestamp/index, align action validation with the schema, and distinguish legacy unknown outcomes from new pending alerts. Recover old pre-send claims after a lease but never automatically resend a delivery that may already have reached SMTP.
+
+Files:
+- components/StockNewsSentiment.tsx — displays unavailable values rather than fabricated 0% shares.
+- lib/actions/finnhub.actions.ts — returns section-level provider failure names; app/(root)/stocks/[symbol]/page.tsx presents that partial-data notice while preserving data that loaded.
+- lib/utils.ts and types/global.d.ts — generate collision-resistant per-result news IDs and represent them as strings.
+- lib/utils.test.ts — checks the formerly colliding provider-ID/index combination.
+- lib/actions/validation.ts and lib/actions/validation.test.ts — enforce the model's 1.01 minimum and cover the boundary.
+- database/models/alert.model.ts and database/models/volume-alert.model.ts — add claim token/timestamp fields and an `unknown` legacy status.
+- lib/actions/alert.actions.ts and lib/actions/volume-alert.actions.ts — map old inactive alerts without delivery metadata to `unknown`.
+- lib/inngest/price-alerts.ts — includes `unknown` in the status type without making it claimable or locked.
+- lib/inngest/alert-recovery.ts and lib/inngest/alert-recovery.test.ts — define/test a 10-minute stale-claim cutoff and a 30-minute uncertain-send cutoff. A stale claim is safely returned to pending; an old sending attempt becomes failed/uncertain and is not resent automatically.
+- lib/inngest/functions.ts — recovers price/volume records before checking alerts, uses a per-attempt claim token before sending, records delivery timestamps, and includes the push channel for triggered alerts.
+- components/StockAlertManager.tsx and components/VolumeAlertManager.tsx — refresh while delivery is claimed/sending and explain sent, in-progress, failed/uncertain, and legacy states. Volume input now reflects the 1.01 minimum.
+- lib/nodemailer/templates.ts — gives generated welcome and news text explicit inline colors for email clients that ignore external styles. The existing app-URL replacement in lib/nodemailer/index.ts already updates template links and was retained.
+
+DELIVERY SAFETY TRADEOFF
+
+SMTP and MongoDB cannot participate in one atomic transaction. If a process stops after the mail provider accepts a message but before the database records `sent`, the application cannot know whether retrying is safe. This implementation therefore requeues only stale `claimed` records that have not entered `sending`; a stale `sending` record is marked failed/uncertain and is not resent automatically. This avoids automatic duplicate email, but may require checking the inbox before creating a replacement alert. The screens can now show the outcome; this is not an exactly-once delivery guarantee.
+
+WAKA TIME CONTRIBUTOR SAFETY
+
+Problem: A project-imported WebStorm watcher can execute a Windows/PowerShell command on another contributor's machine and may record sensitive or generated file writes.
+
+Decision: Keep the optional integration but disable it by default and expand secret-file exclusions. The README now says it requires local Windows/PowerShell/WakaTime setup and records eligible external writes generally, not only Junie edits.
+
+Files:
+- .idea/watcherTasks.xml — disables the watcher by default.
+- scripts/wakatime-write.ps1 — filters environment files, common credential/config files, key/token/secret files, dependencies, IDE metadata, and generated outputs.
+- README.md — documents the opt-in nature and machine requirements.
+
+2. Push notifications: plain-language overview
+
+A PWA (Progressive Web App) is still a website. A web manifest tells the browser the app's name, icon, and preferred installed appearance. A service worker is a small browser-managed script that can receive a push message and show a notification when the page itself is closed. This project adds those pieces for alert notifications; it does not add offline page/data caching, and it is not a native phone app.
+
+When a user chooses Enable in the avatar menu, the browser asks for notification permission and creates a private device subscription. Signalist stores that subscription against the signed-in user. Later, the existing scheduled Inngest price/volume alert worker sends a short push to that user's registered devices when an alert triggers. The notification click opens the associated stock page. Email remains an independent channel.
+
+The feature never prompts merely because the user visited the site. The browser and operating system can block notifications; HTTPS is required except for localhost development. On iPhone/iPad, web push generally requires adding the site to the Home Screen first. This app's price/volume check is scheduled (default every 15 minutes), so notifications are not a live tick-by-tick feed.
+
+Security choices:
+- Subscription changes require a valid Better Auth session and are scoped to that user; a browser endpoint cannot be reassigned to another account by this action.
+- Subscription input is checked for HTTPS, known browser push-provider hosts, bounded lengths, and key shape before storage, preventing arbitrary endpoint/SSRF abuse.
+- Each account is limited to ten devices. Provider-expired endpoints (404/410) are removed. Endpoints are not logged.
+- The VAPID private key stays server-side. The browser receives only the public key after a signed-in request.
+- Signing out attempts to delete and unsubscribe the current browser's subscription.
+
+3. Enable push notifications
+
+1. From the project root, run `npm run push:generate-vapid-keys`. It prints a public/private key pair. Keep the same pair for this app; rotating the pair invalidates existing browser subscriptions. Never commit or share the private key.
+2. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in local `.env.local` and in the hosting provider's environment settings. Use a contact subject such as `mailto:you@example.com`. The variables are optional for email and required only for push.
+3. Restart the local app after changing environment values. For Vercel, redeploy so the server receives the new values.
+4. Sign in over HTTPS (or localhost), open the avatar menu, choose Stock alert notifications, and click Enable push notifications. Allow the browser permission prompt.
+5. Keep the app's Inngest endpoint synced and let a real price or volume alert trigger. A push is sent only to subscribed devices for the alert owner. Check Inngest run output and device/browser notification settings if it does not appear.
+6. To stop notifications on that device, open the same dialog and turn them off; signing out also removes the current device registration. Browser-level site notification settings can also revoke permission.
+
+Files:
+- app/manifest.ts, public/app-icon.svg — provide the Signalist install metadata and square vector app icon.
+- public/push-sw.js — receives push payloads, limits displayed text, only opens same-origin URLs, and focuses/opens Signalist on click.
+- database/models/push-subscription.model.ts — persists one provider endpoint and its encryption keys per user/device.
+- lib/push/validation.ts and lib/push/validation.test.ts — validate subscription shape/provider host and reject malformed or arbitrary endpoints.
+- lib/push/send.ts — sends bounded-concurrency Web Push messages, deletes provider-expired subscriptions, and avoids logging endpoints.
+- lib/actions/push-subscription.actions.ts — exposes authenticated public-key, save, status, and remove actions; caps devices per account.
+- components/PushNotificationSettings.tsx — provides opt-in/opt-out controls and explains permission, setup, and browser support in the UI.
+- components/UserDropdown.tsx — links to settings and removes the current subscription on sign-out.
+- lib/inngest/functions.ts — sends price/volume push messages only when the corresponding alert is claimed and triggered.
+- package.json and package-lock.json — add `web-push`, its types, test registrations, and the VAPID-key generation script.
+- README.md — adds setup, PWA explanation, behavior, and test coverage.
+
+4. Validation and limitations
+
+- `npm test`: passed, 37 tests; includes alert recovery, threshold validation, avatar signatures, provider parsing, and push-subscription validation.
+- Next.js production build: the first attempt compiled successfully and completed Next.js TypeScript checking, but exceeded the six-minute command limit before the build finished. A warmed retry also exceeded the limit during compilation; no build error was emitted, so the complete production build is not confirmed.
+- Direct TypeScript check passed before the final CopyTicker timer cleanup; its later repeat stalled without diagnostics. The successful production-build TypeScript phase included the push and alert integration.
+- ESLint stalled without output both repository-wide and for a single file; no lint pass is claimed.
+- A local `node --check` invocation for the service worker also stalled without output. The file was reviewed but that parser check is not confirmed.
+- No real VAPID keys were generated/stored, no push notification was sent, and no browser permission was granted. Push delivery still needs your VAPID environment configuration and an actual browser/device test.
+- No real SMTP delivery or alert-trigger integration run was performed for this change.
+- No commit or push was made.
+
+5. Complete file inventory
+
+Created:
+- CODE_RABBIT_AND_PUSH_NOTIFICATIONS.txt — this rationale, setup guide, verification report, and file inventory.
+- app/api/auth/[...all]/route.ts
+- app/manifest.ts
+- app/verification-complete/page.tsx
+- components/PushNotificationSettings.tsx
+- database/models/push-subscription.model.ts
+- lib/actions/push-subscription.actions.ts
+- lib/inngest/alert-recovery.ts
+- lib/inngest/alert-recovery.test.ts
+- lib/push/send.ts
+- lib/push/validation.ts
+- lib/push/validation.test.ts
+- public/app-icon.svg
+- public/push-sw.js
+
+Modified:
+- .idea/watcherTasks.xml
+- README.md
+- app/(root)/stocks/[symbol]/page.tsx
+- components/CopyTickerButton.tsx
+- components/StockAlertManager.tsx
+- components/StockNewsSentiment.tsx
+- components/UserDropdown.tsx
+- components/VolumeAlertManager.tsx
+- components/forms/PasswordField.tsx
+- database/models/alert.model.ts
+- database/models/volume-alert.model.ts
+- lib/actions/alert.actions.ts
+- lib/actions/auth.actions.ts
+- lib/actions/finnhub.actions.ts
+- lib/actions/profile-validation.ts
+- lib/actions/profile-validation.test.ts
+- lib/actions/validation.ts
+- lib/actions/validation.test.ts
+- lib/actions/volume-alert.actions.ts
+- lib/inngest/functions.ts
+- lib/inngest/price-alerts.ts
+- lib/nodemailer/templates.ts
+- lib/utils.ts
+- lib/utils.test.ts
+- package.json
+- package-lock.json
+- scripts/wakatime-write.ps1
+- types/global.d.ts
+
+Pre-existing workspace items intentionally left alone: `IMPLEMENTATION_HANDOFF.txt` and `NEW_STOCK_CHANGES.txt` were already marked deleted in the working tree; `.codex/` was untracked. They were not restored, included, or otherwise modified by this task.

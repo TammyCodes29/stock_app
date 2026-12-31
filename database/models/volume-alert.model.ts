@@ -1,6 +1,6 @@
 import { Schema, model, models, type Document, type Model } from 'mongoose';
 
-export type VolumeAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
+export type VolumeAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed' | 'unknown';
 
 export interface StockVolumeAlert extends Document {
     userId: string;
@@ -14,6 +14,9 @@ export interface StockVolumeAlert extends Document {
     triggeredAt?: Date;
     currentVolume?: number;
     averageVolume?: number;
+    claimToken?: string;
+    claimStartedAt?: Date;
+    sendingStartedAt?: Date;
 }
 
 const StockVolumeAlertSchema = new Schema<StockVolumeAlert>(
@@ -24,10 +27,13 @@ const StockVolumeAlertSchema = new Schema<StockVolumeAlert>(
         company: { type: String, required: true, trim: true },
         thresholdMultiplier: { type: Number, required: true, min: 1.01, max: 100 },
         active: { type: Boolean, default: true, index: true },
-        deliveryStatus: { type: String, enum: ['pending', 'claimed', 'sending', 'sent', 'failed'], default: 'pending', index: true },
+        deliveryStatus: { type: String, enum: ['pending', 'claimed', 'sending', 'sent', 'failed', 'unknown'], default: 'pending', index: true },
         triggeredAt: { type: Date },
         currentVolume: { type: Number },
         averageVolume: { type: Number },
+        claimToken: { type: String },
+        claimStartedAt: { type: Date },
+        sendingStartedAt: { type: Date },
     },
     { timestamps: { createdAt: true, updatedAt: false } }
 );

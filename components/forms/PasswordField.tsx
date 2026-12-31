@@ -30,7 +30,7 @@ const PasswordField = ({ name, label, placeholder, register, error, validation, 
                     size="icon"
                     aria-label={isVisible ? 'Hide password' : 'Show password'}
                     aria-pressed={isVisible}
-                    className="absolute top-1/2 right-1 -translate-y-1/2 text-gray-400 hover:text-gray-100"
+                    className="absolute inset-y-0 right-1 my-auto text-gray-400 hover:text-gray-100 active:!translate-y-0"
                     onClick={() => setIsVisible((visible) => !visible)}
                 >
                     {isVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}

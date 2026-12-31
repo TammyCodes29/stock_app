@@ -1,6 +1,6 @@
 import { Schema, model, models, type Document, type Model } from 'mongoose';
 
-export type PriceAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
+export type PriceAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed' | 'unknown';
 
 export interface StockAlert extends Document {
     userId: string;
@@ -15,6 +15,9 @@ export interface StockAlert extends Document {
     createdAt: Date;
     triggeredAt?: Date;
     triggeredPrice?: number;
+    claimToken?: string;
+    claimStartedAt?: Date;
+    sendingStartedAt?: Date;
 }
 
 const StockAlertSchema = new Schema<StockAlert>(
@@ -27,9 +30,12 @@ const StockAlertSchema = new Schema<StockAlert>(
         alertType: { type: String, enum: ['upper', 'lower'], required: true },
         threshold: { type: Number, required: true, min: 0 },
         active: { type: Boolean, default: true, index: true },
-        deliveryStatus: { type: String, enum: ['pending', 'claimed', 'sending', 'sent', 'failed'], default: 'pending', index: true },
+        deliveryStatus: { type: String, enum: ['pending', 'claimed', 'sending', 'sent', 'failed', 'unknown'], default: 'pending', index: true },
         triggeredAt: { type: Date },
         triggeredPrice: { type: Number },
+        claimToken: { type: String },
+        claimStartedAt: { type: Date },
+        sendingStartedAt: { type: Date },
     },
     { timestamps: { createdAt: true, updatedAt: false } }
 );

@@ -118,7 +118,7 @@ export const WELCOME_EMAIL_TEMPLATE = `<!DOCTYPE html>
                             </h1>
                             
                             <!-- Intro Text -->
-                            {{intro}}  
+                            <p style="margin: 0 0 24px 0; color: #CCDADC !important; font-size: 16px; line-height: 1.6;">{{intro}}</p>
                             
                             <!-- Feature List Label -->
                             <p class="mobile-text dark-text-secondary" style="margin: 0 0 15px 0; font-size: 16px; line-height: 1.6; color: #CCDADC; font-weight: 600;">
@@ -279,7 +279,7 @@ export const NEWS_SUMMARY_EMAIL_TEMPLATE = `<!DOCTYPE html>
                             </p>
                             
                             <!-- News Summary -->
-                            {{newsContent}}
+                            <div style="color: #CCDADC !important; font-size: 15px; line-height: 1.6;">{{newsContent}}</div>
                             
                             <!-- Footer Text -->
                             <div style="text-align: center; margin: 40px 0 0 0;">

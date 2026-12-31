@@ -61,6 +61,12 @@ const StockDetailsContent = async ({ params, searchParams }: StockDetailsPagePro
                 }
             />
 
+            {details.failedDataSections.length > 0 && (
+                <aside role="status" className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-4 py-3 text-sm text-amber-100">
+                    Some Finnhub data could not be loaded: {details.failedDataSections.join(', ')}. The remaining information is still available.
+                </aside>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <div className="rounded-xl border border-white/10 bg-white/5 p-5">
                     <p className="text-sm text-gray-400">Current price</p>

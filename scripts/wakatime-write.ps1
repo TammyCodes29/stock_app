@@ -58,7 +58,9 @@ foreach ($path in $Paths) {
     }
 
     if ($relativePath -match '(^|\\)\.env([^\\]*)?$' -or
-        $relativePath -match '(^|\\)([^\\]*\.(pem|key|p12|pfx)|id_rsa[^\\]*|credentials?\.[^\\]+)$' -or
+        $relativePath -match '(^|\\)(\.npmrc|\.pypirc|\.netrc)$' -or
+        $relativePath -match '(^|\\)(secrets?|private|credentials)([^\\]*)?(\\|$)' -or
+        $relativePath -match '(^|\\)([^\\]*\.(pem|key|p12|pfx|token|secret|secrets)|id_rsa[^\\]*|credentials?\.[^\\]+)$' -or
         $relativePath -match '(^|\\)(next-env\.d\.ts|tsconfig\.tsbuildinfo)$') {
         continue
     }

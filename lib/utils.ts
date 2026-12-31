@@ -144,7 +144,7 @@ export const formatArticle = (
     symbol?: string,
     index: number = 0
 ) => ({
-    id: article.id + index,
+    id: `${isCompanyNews ? symbol?.toUpperCase() ?? 'company' : 'market'}:${article.id}:${article.datetime}:${index}`,
     headline: article.headline!.trim(),
     summary:
         article.summary!.trim().substring(0, isCompanyNews ? 200 : 150) + '...',

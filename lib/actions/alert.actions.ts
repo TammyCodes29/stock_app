@@ -37,7 +37,7 @@ export async function getPriceAlerts(symbol?: string) {
         createdAt: alert.createdAt.toISOString(),
         triggeredAt: alert.triggeredAt?.toISOString() ?? null,
         triggeredPrice: alert.triggeredPrice ?? null,
-        deliveryStatus: alert.deliveryStatus ?? 'pending',
+        deliveryStatus: alert.deliveryStatus ?? (alert.active ? 'pending' : 'unknown'),
     }));
 }
 

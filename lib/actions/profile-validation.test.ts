@@ -10,6 +10,14 @@ test('accepts a supported local PNG image data URL', () => {
     });
 });
 
+test('accepts WebP signature bytes and rejects a mismatched RIFF payload', () => {
+    const webp = `data:image/webp;base64,${Buffer.from('RIFF0000WEBP').toString('base64')}`;
+    const invalidWebp = `data:image/webp;base64,${Buffer.from('RIFF0000NOPE').toString('base64')}`;
+
+    assert.deepEqual(parseAvatarImage(webp), { success: true, image: webp });
+    assert.deepEqual(parseAvatarImage(invalidWebp), { success: false });
+});
+
 test('treats an empty value or null as removing the avatar', () => {
     assert.deepEqual(parseAvatarImage('  '), { success: true, image: null });
     assert.deepEqual(parseAvatarImage(null), { success: true, image: null });

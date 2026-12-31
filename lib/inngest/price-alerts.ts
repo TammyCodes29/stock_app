@@ -1,5 +1,5 @@
 export type PriceAlertDirection = 'upper' | 'lower';
-export type PriceAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
+export type PriceAlertDeliveryStatus = 'pending' | 'claimed' | 'sending' | 'sent' | 'failed' | 'unknown';
 
 export const isPriceAlertDeliveryClaimable = (status: PriceAlertDeliveryStatus | null | undefined) =>
     status == null || status === 'pending';

@@ -17,7 +17,9 @@ export const parseAvatarImage = (value: unknown): { success: true; image: string
     const mimeType = match[1];
     const isPng = mimeType === 'png' && imageBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     const isJpeg = mimeType === 'jpeg' && imageBytes[0] === 0xff && imageBytes[1] === 0xd8 && imageBytes[2] === 0xff;
-    const isWebp = mimeType === 'webp' && imageBytes.toString('ascii', 0, 4) === 'RIFF' && imageBytes.toString('ascii', 8, 12) === 'WEBP';
+    const isWebp = mimeType === 'webp'
+        && imageBytes.subarray(0, 4).equals(Buffer.from('RIFF'))
+        && imageBytes.subarray(8, 12).equals(Buffer.from('WEBP'));
     if (!isPng && !isJpeg && !isWebp) return { success: false };
 
     return { success: true, image: trimmed };
