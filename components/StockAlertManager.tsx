@@ -113,6 +113,8 @@ const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManager
                                         ? 'Triggered · Email failed or outcome is unknown; not automatically retried'
                                         : alert.deliveryStatus === 'sent'
                                             ? 'Triggered · Email sent'
+                                            : alert.deliveryStatus === 'skipped'
+                                                ? 'Triggered · Email skipped because email notifications are off'
                                             : alert.deliveryStatus === 'sending' || alert.deliveryStatus === 'claimed'
                                                 ? 'Triggered · Email delivery in progress'
                                                 : alert.deliveryStatus === 'unknown'

@@ -20,6 +20,10 @@ Start the app with `npm run dev`, then open [http://localhost:3000](http://local
 
 The earnings calendar and daily volume history use Finnhub's `/calendar/earnings` and `/stock/candle` endpoints. Volume alerts compare the latest daily candle with the previous 20 sessions and can send one email when the chosen multiple is reached. The stock news-sentiment card uses Finnhub's `/news-sentiment` endpoint; this is provider-calculated sentiment, not an AI recommendation, and may be unavailable on some Finnhub plans. Unavailable premium/provider data is shown as unavailable rather than replaced with invented values.
 
+## Email preferences and unsubscribe
+
+Signed-in users can open the avatar menu → **Email notification settings** to independently enable or disable daily market-news, price-alert, and volume-alert emails. Existing accounts without saved preferences remain opted in so this update does not silently stop their current emails. The same preferences are updated by the category-specific unsubscribe links in those recurring emails; opening a link shows a confirmation page, while email clients that support RFC 8058 can use the one-click unsubscribe headers. Verification and welcome emails are account-related messages and are not controlled by these recurring-email preferences. Browser push notifications have separate settings.
+
 ## Inngest local development
 
 The welcome-email function uses OpenRouter for its AI-generated introduction. Set `OPENROUTER_API_KEY` in your local `.env` or `.env.local` file; optionally set `OPENROUTER_MODEL` to a model available on OpenRouter. The default is `openrouter/free`, which may be rate-limited or have changing model availability. For a fixed model, `openai/gpt-4o-mini` is currently available through OpenRouter and may require account credits. Keep the key server-side and never commit it.

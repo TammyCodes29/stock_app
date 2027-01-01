@@ -13,6 +13,7 @@ import { isPriceAlertDeliveryClaimable, isPriceAlertTriggered } from '@/lib/inng
 import { calculateVolumeSpike, isVolumeAlertTriggered } from '@/lib/inngest/volume-alerts';
 import { getAlertDeliveryRecoveryPlan } from '@/lib/inngest/alert-recovery';
 import { sendPushNotificationToUser } from '@/lib/push/send';
+import { isEmailNotificationEnabled } from '@/lib/email/preferences';
 
 const PRICE_ALERT_CHECK_CRON = process.env.PRICE_ALERT_CHECK_CRON?.trim() || '*/15 * * * *';
 const PRICE_ALERT_QUOTE_CONCURRENCY = 3;
@@ -129,7 +130,8 @@ export const sendDailyNewsSummary = inngest.createFunction({
         const emailSummary = await step.run('send-news-emails', async () => {
             const outcomes = await mapWithConcurrencySettled(userNewsSummaries, PRICE_ALERT_EMAIL_CONCURRENCY, async ({ user, newsContent }) => {
                 if (!newsContent) return false;
-                await sendNewsSummaryEmail({ email: user.email, date: getFormattedTodayDate(), newsContent });
+                if (!await isEmailNotificationEnabled(user.id, 'dailyNews')) return false;
+                await sendNewsSummaryEmail({ userId: user.id, email: user.email, date: getFormattedTodayDate(), newsContent });
                 return true;
             });
             return {
@@ -233,6 +235,17 @@ export const checkPriceAlerts = inngest.createFunction(
 
                 const delivery = await step.run(`email-alert-${alert.id}`, async () => {
                     await connectToDatabase();
+                    if (!await isEmailNotificationEnabled(alert.userId, 'priceAlerts')) {
+                        const skipped = await StockAlertModel.updateOne(
+                            { _id: alert.id, deliveryStatus: 'claimed', claimToken },
+                            {
+                                $set: { deliveryStatus: 'skipped' },
+                                $unset: { claimToken: 1, claimStartedAt: 1, sendingStartedAt: 1 },
+                            }
+                        );
+                        if (skipped.modifiedCount !== 1) throw new Error('Could not mark opted-out price alert as skipped.');
+                        return { sent: false, skipped: true, status: 'skipped' };
+                    }
                     const sending = await StockAlertModel.updateOne(
                         { _id: alert.id, deliveryStatus: 'claimed', claimToken },
                         { $set: { deliveryStatus: 'sending', sendingStartedAt: new Date() } }
@@ -241,6 +254,7 @@ export const checkPriceAlerts = inngest.createFunction(
 
                     try {
                         await sendStockPriceAlertEmail({
+                            userId: alert.userId,
                             email: alert.email,
                             symbol: alert.symbol,
                             company: alert.company,
@@ -283,7 +297,7 @@ export const checkPriceAlerts = inngest.createFunction(
                     url: `/stocks/${encodeURIComponent(alert.symbol)}`,
                     tag: `signalist-alert-${alert.id}`,
                 }));
-                return { claimed: true, emailed: delivery.sent, pushed: push.sent };
+                return { claimed: true, emailed: delivery.sent, emailSkipped: 'skipped' in delivery && delivery.skipped, pushed: push.sent };
             } catch (error) {
                 console.error('Price alert processing failed; other alerts will continue.', {
                     alertId: alert.id,
@@ -298,6 +312,7 @@ export const checkPriceAlerts = inngest.createFunction(
             checked: eligibleAlerts.length,
             triggered: deliveryResults.filter((result) => result.claimed).length,
             emailed: deliveryResults.filter((result) => result.emailed).length,
+            emailSkipped: deliveryResults.filter((result) => 'emailSkipped' in result && result.emailSkipped).length,
             pushed: deliveryResults.reduce((total, result) => total + ('pushed' in result ? result.pushed ?? 0 : 0), 0),
             recoveredClaims: recovery.requeued,
             uncertainDeliveries: recovery.markedUncertain,
@@ -388,6 +403,17 @@ export const checkVolumeAlerts = inngest.createFunction(
 
                 const delivery = await step.run(`email-volume-alert-${alert.id}`, async () => {
                     await connectToDatabase();
+                    if (!await isEmailNotificationEnabled(alert.userId, 'volumeAlerts')) {
+                        const skipped = await StockVolumeAlertModel.updateOne(
+                            { _id: alert.id, deliveryStatus: 'claimed', claimToken },
+                            {
+                                $set: { deliveryStatus: 'skipped' },
+                                $unset: { claimToken: 1, claimStartedAt: 1, sendingStartedAt: 1 },
+                            }
+                        );
+                        if (skipped.modifiedCount !== 1) throw new Error('Could not mark opted-out volume alert as skipped.');
+                        return { sent: false, skipped: true };
+                    }
                     const sending = await StockVolumeAlertModel.updateOne(
                         { _id: alert.id, deliveryStatus: 'claimed', claimToken },
                         { $set: { deliveryStatus: 'sending', sendingStartedAt: new Date() } }
@@ -395,6 +421,7 @@ export const checkVolumeAlerts = inngest.createFunction(
                     if (sending.modifiedCount !== 1) return { sent: false };
                     try {
                         await sendStockVolumeAlertEmail({
+                            userId: alert.userId,
                             email: alert.email,
                             symbol: alert.symbol,
                             company: alert.company,
@@ -434,7 +461,7 @@ export const checkVolumeAlerts = inngest.createFunction(
                     url: `/stocks/${encodeURIComponent(alert.symbol)}`,
                     tag: `signalist-alert-${alert.id}`,
                 }));
-                return { claimed: true, emailed: delivery.sent, pushed: push.sent };
+                return { claimed: true, emailed: delivery.sent, emailSkipped: 'skipped' in delivery && delivery.skipped, pushed: push.sent };
             } catch (error) {
                 console.error('Volume alert processing failed; other alerts will continue.', {
                     alertId: alert.id,
@@ -449,6 +476,7 @@ export const checkVolumeAlerts = inngest.createFunction(
             checked: alerts.length,
             triggered: results.filter((result) => result.claimed).length,
             emailed: results.filter((result) => result.emailed).length,
+            emailSkipped: results.filter((result) => 'emailSkipped' in result && result.emailSkipped).length,
             pushed: results.reduce((total, result) => total + ('pushed' in result ? result.pushed ?? 0 : 0), 0),
             recoveredClaims: recovery.requeued,
             uncertainDeliveries: recovery.markedUncertain,

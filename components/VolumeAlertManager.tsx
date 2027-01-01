@@ -13,7 +13,7 @@ type VolumeAlertView = {
     company: string;
     thresholdMultiplier: number;
     active: boolean;
-    deliveryStatus: 'pending' | 'claimed' | 'sending' | 'sent' | 'failed' | 'unknown';
+    deliveryStatus: 'pending' | 'claimed' | 'sending' | 'sent' | 'skipped' | 'failed' | 'unknown';
     currentVolume: number | null;
     averageVolume: number | null;
 };
@@ -105,7 +105,7 @@ const VolumeAlertManager = ({ symbol, company, initialAlerts }: {
                             <div>
                                 <p className="font-medium text-gray-100">{alert.symbol} volume ≥ {alert.thresholdMultiplier.toFixed(1)}× average</p>
                                 <p className="mt-1 text-sm text-gray-400">
-                                    {alert.active ? 'Monitoring' : alert.deliveryStatus === 'sent' ? 'Triggered · Email sent' : alert.deliveryStatus === 'failed' ? 'Triggered · Email failed or outcome is unknown; not automatically retried' : alert.deliveryStatus === 'unknown' ? 'Triggered · Legacy delivery status unavailable' : alert.deliveryStatus === 'claimed' || alert.deliveryStatus === 'sending' ? 'Triggered · Email delivery in progress' : 'Triggered'}
+                                    {alert.active ? 'Monitoring' : alert.deliveryStatus === 'sent' ? 'Triggered · Email sent' : alert.deliveryStatus === 'skipped' ? 'Triggered · Email skipped because email notifications are off' : alert.deliveryStatus === 'failed' ? 'Triggered · Email failed or outcome is unknown; not automatically retried' : alert.deliveryStatus === 'unknown' ? 'Triggered · Legacy delivery status unavailable' : alert.deliveryStatus === 'claimed' || alert.deliveryStatus === 'sending' ? 'Triggered · Email delivery in progress' : 'Triggered'}
                                     {alert.currentVolume != null && alert.averageVolume != null ? ` · ${formatVolume(alert.currentVolume)} vs ${formatVolume(alert.averageVolume)} shares` : ''}
                                 </p>
                             </div>

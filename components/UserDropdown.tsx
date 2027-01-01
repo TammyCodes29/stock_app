@@ -17,8 +17,9 @@ import {signOut} from "@/lib/actions/auth.actions";
 import { updateAvatarImage } from '@/lib/actions/profile.actions';
 import { removePushSubscription } from '@/lib/actions/push-subscription.actions';
 import PushNotificationSettings from '@/components/PushNotificationSettings';
-import { BellRing, Camera } from 'lucide-react';
+import { BellRing, Camera, Mail } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import EmailNotificationSettings from '@/components/EmailNotificationSettings';
 import {
     Dialog,
     DialogContent,
@@ -34,6 +35,7 @@ const UserDropdown = ({ user }: { user: User }) => {
     const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
     const [isAvatarDialogOpen, setIsAvatarDialogOpen] = useState(false);
     const [isPushDialogOpen, setIsPushDialogOpen] = useState(false);
+    const [isEmailDialogOpen, setIsEmailDialogOpen] = useState(false);
     const [isSavingAvatar, setIsSavingAvatar] = useState(false);
     const [isReadingAvatar, setIsReadingAvatar] = useState(false);
     const [avatarError, setAvatarError] = useState('');
@@ -215,6 +217,13 @@ const UserDropdown = ({ user }: { user: User }) => {
                             Stock alert notifications
                         </DropdownMenuItem>
                         <DropdownMenuItem
+                            onClick={() => setIsEmailDialogOpen(true)}
+                            className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-200 transition-colors focus:bg-gray-800 focus:text-yellow-500"
+                        >
+                            <Mail className="mr-2 size-4" />
+                            Email notification settings
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
                             onClick={handleSignOut}
                             className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-200 transition-colors focus:bg-gray-800 focus:text-yellow-500"
                         >
@@ -277,6 +286,7 @@ const UserDropdown = ({ user }: { user: User }) => {
                 </DialogContent>
             </Dialog>
             {isPushDialogOpen && <PushNotificationSettings open={isPushDialogOpen} onOpenChange={setIsPushDialogOpen} />}
+            {isEmailDialogOpen && <EmailNotificationSettings open={isEmailDialogOpen} onOpenChange={setIsEmailDialogOpen} />}
         </>
     )
 }

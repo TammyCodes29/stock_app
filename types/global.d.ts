@@ -212,7 +212,7 @@ declare global {
         alertType: 'upper' | 'lower';
         threshold: number;
         active: boolean;
-        deliveryStatus?: 'pending' | 'claimed' | 'sending' | 'sent' | 'failed' | 'unknown';
+        deliveryStatus?: 'pending' | 'claimed' | 'sending' | 'sent' | 'skipped' | 'failed' | 'unknown';
         createdAt: string;
         triggeredAt: string | null;
         triggeredPrice: number | null;

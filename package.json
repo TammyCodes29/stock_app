@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "inngest:dev": "inngest-cli dev",
-    "test": "node --test lib/inngest/price-alerts.test.ts lib/inngest/volume-alerts.test.ts lib/inngest/alert-recovery.test.ts lib/finnhub/client.test.ts lib/finnhub/validation.test.ts lib/finnhub/features.test.ts lib/actions/validation.test.ts lib/actions/profile-validation.test.ts lib/push/validation.test.ts lib/nodemailer/template-utils.test.ts lib/utils.test.ts",
+    "test": "node --test lib/inngest/price-alerts.test.ts lib/inngest/volume-alerts.test.ts lib/inngest/alert-recovery.test.ts lib/finnhub/client.test.ts lib/finnhub/validation.test.ts lib/finnhub/features.test.ts lib/actions/validation.test.ts lib/actions/profile-validation.test.ts lib/push/validation.test.ts lib/nodemailer/template-utils.test.ts lib/email/unsubscribe-token.test.ts lib/email/preferences-types.test.ts lib/email/user-id-filter.test.ts lib/utils.test.ts",
     "test:price-alerts": "node --test lib/inngest/price-alerts.test.ts",
     "push:generate-vapid-keys": "web-push generate-vapid-keys",
     "test:smoke": "playwright test",
