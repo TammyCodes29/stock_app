@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { BellPlus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { createPriceAlert, deletePriceAlert } from '@/lib/actions/alert.actions';
+import { createPriceAlert, deletePriceAlert, getPriceAlerts } from '@/lib/actions/alert.actions';
 import { formatPrice } from '@/lib/utils';
 
 type StockAlertManagerProps = {
@@ -29,6 +29,23 @@ const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManager
     const [alertName, setAlertName] = useState('');
     const [isSaving, setIsSaving] = useState(false);
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const hasProcessingDelivery = alerts.some((alert) => alert.deliveryStatus === 'claimed' || alert.deliveryStatus === 'sending');
+
+    useEffect(() => {
+        if (!hasProcessingDelivery) return;
+
+        let isMounted = true;
+        const interval = window.setInterval(() => {
+            void getPriceAlerts(symbol).then((latestAlerts) => {
+                if (isMounted) setAlerts(latestAlerts);
+            }).catch(() => undefined);
+        }, 15_000);
+
+        return () => {
+            isMounted = false;
+            window.clearInterval(interval);
+        };
+    }, [hasProcessingDelivery, symbol]);
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -93,11 +110,15 @@ const StockAlertManager = ({ symbol, company, initialAlerts }: StockAlertManager
                                 <p className="mt-1 text-sm text-gray-400">
                                     Price {alert.alertType === 'upper' ? '≥' : '≤'} {formatPrice(alert.threshold)}
                                     {' · '}{alert.active ? 'Active' : alert.deliveryStatus === 'failed'
-                                        ? 'Triggered · Email failed; not automatically retried'
+                                        ? 'Triggered · Email failed or outcome is unknown; not automatically retried'
                                         : alert.deliveryStatus === 'sent'
                                             ? 'Triggered · Email sent'
+                                            : alert.deliveryStatus === 'skipped'
+                                                ? 'Triggered · Email skipped because email notifications are off'
                                             : alert.deliveryStatus === 'sending' || alert.deliveryStatus === 'claimed'
                                                 ? 'Triggered · Email delivery in progress'
+                                                : alert.deliveryStatus === 'unknown'
+                                                    ? 'Triggered · Legacy delivery status unavailable'
                                                 : 'Triggered'}
                                 </p>
                             </div>

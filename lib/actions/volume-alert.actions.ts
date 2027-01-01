@@ -29,7 +29,7 @@ export async function getVolumeAlerts(symbol?: string) {
         company: alert.company,
         thresholdMultiplier: alert.thresholdMultiplier,
         active: alert.active,
-        deliveryStatus: alert.deliveryStatus ?? 'pending',
+        deliveryStatus: alert.deliveryStatus ?? (alert.active ? 'pending' : 'unknown'),
         createdAt: alert.createdAt.toISOString(),
         triggeredAt: alert.triggeredAt?.toISOString() ?? null,
         currentVolume: alert.currentVolume ?? null,

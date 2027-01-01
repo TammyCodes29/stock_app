@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
     DropdownMenu,
     DropdownMenuContent, DropdownMenuGroup,
@@ -15,8 +15,11 @@ import {Button} from "@/components/ui/button";
 import NavItems from "@/components/NavItems";
 import {signOut} from "@/lib/actions/auth.actions";
 import { updateAvatarImage } from '@/lib/actions/profile.actions';
-import { Camera } from 'lucide-react';
+import { removePushSubscription } from '@/lib/actions/push-subscription.actions';
+import PushNotificationSettings from '@/components/PushNotificationSettings';
+import { BellRing, Camera, Mail } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import EmailNotificationSettings from '@/components/EmailNotificationSettings';
 import {
     Dialog,
     DialogContent,
@@ -31,11 +34,39 @@ const UserDropdown = ({ user }: { user: User }) => {
     const [avatarImage, setAvatarImage] = useState(user.image ?? null);
     const [selectedAvatar, setSelectedAvatar] = useState<string | null>(null);
     const [isAvatarDialogOpen, setIsAvatarDialogOpen] = useState(false);
+    const [isPushDialogOpen, setIsPushDialogOpen] = useState(false);
+    const [isEmailDialogOpen, setIsEmailDialogOpen] = useState(false);
     const [isSavingAvatar, setIsSavingAvatar] = useState(false);
     const [isReadingAvatar, setIsReadingAvatar] = useState(false);
     const [avatarError, setAvatarError] = useState('');
+    const avatarReaderRef = useRef<FileReader | null>(null);
+
+    useEffect(() => () => {
+        avatarReaderRef.current?.abort();
+        avatarReaderRef.current = null;
+    }, []);
+
+    const cancelAvatarRead = () => {
+        const reader = avatarReaderRef.current;
+        avatarReaderRef.current = null;
+        if (reader?.readyState === FileReader.LOADING) reader.abort();
+        setIsReadingAvatar(false);
+    };
 
     const handleSignOut = async () => {
+        try {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            const subscription = await registration?.pushManager.getSubscription();
+            if (subscription) {
+                try {
+                    await removePushSubscription(subscription.endpoint);
+                } finally {
+                    await subscription.unsubscribe();
+                }
+            }
+        } catch {
+            // Signing out must continue if this browser cannot remove its push subscription.
+        }
         await signOut();
         router.push("/sign-in");
     }
@@ -76,6 +107,7 @@ const UserDropdown = ({ user }: { user: User }) => {
         event.currentTarget.value = '';
         if (!file) return;
 
+        cancelAvatarRead();
         setAvatarError('');
         setSelectedAvatar(null);
         if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
@@ -89,7 +121,10 @@ const UserDropdown = ({ user }: { user: User }) => {
 
         setIsReadingAvatar(true);
         const reader = new FileReader();
+        avatarReaderRef.current = reader;
         reader.onload = () => {
+            if (avatarReaderRef.current !== reader) return;
+            avatarReaderRef.current = null;
             if (typeof reader.result !== 'string') {
                 setAvatarError('This image could not be read. Choose another file.');
             } else {
@@ -98,6 +133,8 @@ const UserDropdown = ({ user }: { user: User }) => {
             setIsReadingAvatar(false);
         };
         reader.onerror = () => {
+            if (avatarReaderRef.current !== reader) return;
+            avatarReaderRef.current = null;
             setAvatarError('This image could not be read. Choose another file.');
             setIsReadingAvatar(false);
         };
@@ -105,10 +142,19 @@ const UserDropdown = ({ user }: { user: User }) => {
     }
 
     const openAvatarDialog = () => {
+        cancelAvatarRead();
         setSelectedAvatar(null);
         setAvatarError('');
         setIsAvatarDialogOpen(true);
     }
+
+    const handleAvatarDialogChange = (open: boolean) => {
+        if (!open) {
+            cancelAvatarRead();
+            setSelectedAvatar(null);
+        }
+        setIsAvatarDialogOpen(open);
+    };
 
     const avatarFallback = user.name.trim().charAt(0).toUpperCase() || 'U';
 
@@ -164,6 +210,20 @@ const UserDropdown = ({ user }: { user: User }) => {
                             Change profile photo
                         </DropdownMenuItem>
                         <DropdownMenuItem
+                            onClick={() => setIsPushDialogOpen(true)}
+                            className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-200 transition-colors focus:bg-gray-800 focus:text-yellow-500"
+                        >
+                            <BellRing className="mr-2 size-4" />
+                            Stock alert notifications
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            onClick={() => setIsEmailDialogOpen(true)}
+                            className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-200 transition-colors focus:bg-gray-800 focus:text-yellow-500"
+                        >
+                            <Mail className="mr-2 size-4" />
+                            Email notification settings
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
                             onClick={handleSignOut}
                             className="cursor-pointer px-3 py-2 text-sm font-medium text-gray-200 transition-colors focus:bg-gray-800 focus:text-yellow-500"
                         >
@@ -176,7 +236,7 @@ const UserDropdown = ({ user }: { user: User }) => {
                 </DropdownMenuContent>
             </DropdownMenu>
 
-            <Dialog open={isAvatarDialogOpen} onOpenChange={setIsAvatarDialogOpen}>
+            <Dialog open={isAvatarDialogOpen} onOpenChange={handleAvatarDialogChange}>
                 <DialogContent className="border border-gray-700 bg-[#111a31] text-gray-200">
                     <form onSubmit={handleAvatarSave} className="space-y-5">
                         <DialogHeader>
@@ -225,6 +285,8 @@ const UserDropdown = ({ user }: { user: User }) => {
                     </form>
                 </DialogContent>
             </Dialog>
+            {isPushDialogOpen && <PushNotificationSettings open={isPushDialogOpen} onOpenChange={setIsPushDialogOpen} />}
+            {isEmailDialogOpen && <EmailNotificationSettings open={isEmailDialogOpen} onOpenChange={setIsEmailDialogOpen} />}
         </>
     )
 }

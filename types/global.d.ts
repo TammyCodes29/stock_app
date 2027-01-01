@@ -152,7 +152,7 @@ declare global {
     };
 
     type MarketNewsArticle = {
-        id: number;
+        id: string;
         headline: string;
         summary: string;
         source: string;
@@ -212,7 +212,7 @@ declare global {
         alertType: 'upper' | 'lower';
         threshold: number;
         active: boolean;
-        deliveryStatus?: 'pending' | 'claimed' | 'sending' | 'sent' | 'failed';
+        deliveryStatus?: 'pending' | 'claimed' | 'sending' | 'sent' | 'skipped' | 'failed' | 'unknown';
         createdAt: string;
         triggeredAt: string | null;
         triggeredPrice: number | null;

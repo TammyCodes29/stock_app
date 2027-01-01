@@ -4,13 +4,16 @@ import {getAuth} from "@/lib/better-auth/auth";
 import {inngest} from "@/lib/inngest/client";
 import {headers} from "next/headers";
 
+const getVerificationCallbackURL = () =>
+    new URL('/verification-complete', process.env.BETTER_AUTH_URL ?? 'http://localhost:3000').toString();
+
 export const signUpWithEmail = async ({email, password, fullName, country, investmentGoals, riskTolerance, preferredIndustry}: SignUpFormData): Promise<
     { success: true; emailQueued: boolean } | { success: false; error: string }
 > => {
     try {
         const auth = await getAuth();
         await auth.api.signUpEmail({
-            body: {email, password, name: fullName},
+            body: {email, password, name: fullName, callbackURL: getVerificationCallbackURL()},
         });
     } catch (error) {
         console.error('Sign up failed', error);
@@ -63,9 +66,7 @@ export const resendVerificationEmail = async (email: string): Promise<
 
     try {
         const auth = await getAuth();
-        const appUrl = process.env.BETTER_AUTH_URL ?? 'http://localhost:3000';
-        const callbackURL = new URL('/sign-in?verified=true', appUrl).toString();
-        await auth.api.sendVerificationEmail({ body: { email: normalizedEmail, callbackURL } });
+        await auth.api.sendVerificationEmail({ body: { email: normalizedEmail, callbackURL: getVerificationCallbackURL() } });
     } catch {
         // Keep the response indistinguishable for registered and unregistered addresses.
     }

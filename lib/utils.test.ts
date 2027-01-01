@@ -45,6 +45,11 @@ test('news formatting retains stable provider IDs and rejects incomplete article
     };
 
     assert.equal(validateArticle(article), true);
-    assert.equal(formatArticle(article, true, 'AAPL').id, 123);
+    assert.equal(formatArticle(article, true, 'AAPL').id, 'AAPL:123:1798000000:0');
+    assert.notEqual(
+        formatArticle(article, false, undefined, 1).id,
+        formatArticle({ ...article, id: 124 }, false, undefined, 0).id,
+        'different provider article IDs must not collide after adding their display index'
+    );
     assert.equal(validateArticle({ ...article, url: '' }), false);
 });

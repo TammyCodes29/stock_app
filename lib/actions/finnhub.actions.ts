@@ -66,7 +66,15 @@ export async function getStockDetails(symbol: string) {
 
     const token = process.env.FINNHUB_API_KEY;
     if (!token) {
-        return { profile: null, quote: null, metrics: {}, news: [], sentiment: null, hasProviderErrors: true };
+        return {
+            profile: null,
+            quote: null,
+            metrics: {},
+            news: [],
+            sentiment: null,
+            hasProviderErrors: true,
+            failedDataSections: ['company profile', 'current quote', 'financial metrics', 'related news', 'news sentiment'],
+        };
     }
 
     const makeUrl = (endpoint: string) => createFinnhubUrl(endpoint, { symbol: normalizedSymbol }, token);
@@ -83,15 +91,21 @@ export async function getStockDetails(symbol: string) {
         ? profileResult.value
         : null;
 
+    const failedDataSections: string[] = [];
+    if (profileResult.status === 'rejected') failedDataSections.push('company profile');
+    if (quoteResult.status === 'rejected') failedDataSections.push('current quote');
+    if (financialsResult.status === 'rejected') failedDataSections.push('financial metrics');
+    if (newsResult.status === 'rejected') failedDataSections.push('related news');
+    if (sentimentResult.status === 'rejected') failedDataSections.push('news sentiment');
+
     return {
         profile,
         quote: quoteResult.status === 'fulfilled' ? quoteResult.value : null,
         metrics: financialsResult.status === 'fulfilled' ? financialsResult.value.metric ?? {} : {},
         news: newsResult.status === 'fulfilled' ? newsResult.value : [],
         sentiment: sentimentResult.status === 'fulfilled' ? sentimentResult.value : null,
-        hasProviderErrors: [profileResult, quoteResult, financialsResult, newsResult, sentimentResult].some(
-            (result) => result.status === 'rejected'
-        ),
+        hasProviderErrors: failedDataSections.length > 0,
+        failedDataSections,
     };
 }
 
